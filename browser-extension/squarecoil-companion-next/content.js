@@ -1,9 +1,14 @@
-import {inspectSite,sampleTheme} from './site.js';
+import {inspectSite,sampleTheme,visibleClocks} from './site.js';
 import {mount,applyTheme} from './view.js';
 
 const host=document.createElement('aside');
 host.id='squarecoil-companion-next';
+// Contain local interaction so page-level bubbling shortcuts and delegated
+// controls cannot treat searches or timer clicks as SquareCoil commands.
 const shadow=host.attachShadow({mode:'open'});
+for(const type of ['keydown','keyup','click','input','change','submit']){
+  host.addEventListener(type,e=>e.stopPropagation());
+}
 const css=document.createElement('link');
 css.rel='stylesheet';
 css.href=chrome.runtime.getURL('theme.css');
@@ -13,27 +18,36 @@ shadow.append(container);
 document.body.append(host);
 const refresh=mount(container,{panel:true});
 
-let last='';
-async function observe(force=false){
+let last='',pending,orderId=null;
+async function observe(activated=false){
+  if(!chrome.runtime?.id)return;
   const context=inspectSite(document,location.href);
+  orderId=context.design!=='unknown'?context.job?.id:null;
   const theme=sampleTheme(document);
   const signature=JSON.stringify([context,theme]);
-  if(!force&&last===signature)return;
+  if(!activated&&last===signature)return;
   last=signature;
   applyTheme(container,theme);
-  try{await chrome.runtime.sendMessage({type:'observe',context,theme});refresh()}
-  catch{last=''}
+  try{
+    const answer=await chrome.runtime.sendMessage({type:'observe',context,theme,activated});
+    if(answer?.error)last='';
+    refresh();
+  }catch{last='';refresh()}
 }
-let queued=false;
-new MutationObserver(mutations=>{
-  if(queued||!mutations.some(m=>m.target!==host&&!host.contains(m.target)))return;
-  queued=true;
-  requestAnimationFrame(()=>{queued=false;observe()});
-}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,
-  attributeFilter:['class','style','data-sc-personal-theme','aria-label']});
-chrome.runtime.onMessage.addListener(message=>{
+function schedule(){
+  if(pending)return;
+  pending=setTimeout(()=>{pending=null;observe()},180);
+}
+new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,attributes:true,
+  attributeFilter:['class','style','data-sc-personal-theme','aria-label','hidden','aria-expanded','aria-busy','aria-hidden']});
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if(sender.id!==chrome.runtime.id)return;
+  if(message.type==='visible-clocks')reply(visibleClocks(document,orderId));
+  if(message.type==='refresh-local-view')refresh();
   if(message.type==='refresh-local-context')observe(true);
 });
-window.addEventListener('focus',()=>observe(true));
-setInterval(observe,1000);
-observe(true);
+window.addEventListener('pageshow',()=>{last='';schedule()});
+window.addEventListener('popstate',schedule);
+setInterval(()=>observe(),5000);
+setInterval(()=>chrome.runtime?.id&&chrome.runtime.sendMessage({type:'heartbeat'}).catch(()=>{}),30000);
+observe();

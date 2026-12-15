@@ -7,10 +7,13 @@ export const empty=()=>({version:1,revision:0,active:null,jobs:{},sessions:[],se
 
 export function siteUrl(value){
   try{
+    if(typeof value!=='string'||value.length>1024)return null;
     const url=new URL(value,origin);
-    if(url.origin!==origin||url.username||url.password||!/^\/(?:design|projects(?:\/[^/]+(?:\/work-orders\/[^/]+)?)?|production)\/?$/.test(url.pathname))return null;
+    if(url.origin!==origin||url.username||url.password||
+       !/^\/projects\/[a-z0-9_-]{1,120}(?:\/work-orders\/[a-z0-9_-]{1,120})?\/?$/i.test(url.pathname)||
+       /\/(?:new|create|edit|delete|update|start|stop|clock|logout)(?:\/|$)/i.test(url.pathname))return null;
     for(const key of [...url.searchParams.keys()]){
-      if(!['designOrderId','orderId','tab','designId','designOrder'].includes(key))url.searchParams.delete(key);
+      if(!['designOrderId','orderId','tab','designId','designOrder'].includes(key)||url.searchParams.getAll(key).length!==1||!/^[a-z0-9_-]{1,100}$/i.test(url.searchParams.get(key)))url.searchParams.delete(key);
     }
     url.hash='';
     return url.href;
@@ -42,6 +45,7 @@ function finalize(state,now){
 }
 
 function startTime(state,now){
+  if(state.sessions.length>=limit)throw Error('History is full. Save and archive completed sessions before starting.');
   return Math.max(now,state.sessions.at(-1)?.end??0);
 }
 
@@ -59,22 +63,32 @@ export function change(previous,action,now=Date.now()){
       break;
     case 'start':
       if(!job)throw Error('Open or choose a verified job first.');
-      if(state.active?.jobId===job.id&&state.active.since!=null)break;
+      if(state.active?.jobId===job.id){
+        if(state.active.since==null){state.active.since=startTime(state,now);delete state.active.recovered;}
+        break;
+      }
       finalize(state,now);
       state.jobs[job.id]=job;
       state.active={jobId:job.id,since:startTime(state,now),startedAt:startTime(state,now)};
       break;
+    case 'recover':
     case 'pause':
       if(state.active?.since==null)break;
       finalize(state,now);
       state.active.since=null;
+      if(action.type==='recover')state.active.recovered=true;
       break;
     case 'resume':
-      if(state.active&&state.active.since==null)state.active.since=startTime(state,now);
+      if(state.active&&state.active.since==null){state.active.since=startTime(state,now);delete state.active.recovered;}
       break;
     case 'stop':
       finalize(state,now);
       state.active=null;
+      break;
+    case 'archive':
+      if(state.active)throw Error('Stop local timing before archiving.');
+      if(!state.sessions.length||action.count!==state.sessions.length)throw Error('Save a current backup before archiving.');
+      state.sessions=[];
       break;
     case 'settings':
       state.settings=cleanSettings(action.settings);
@@ -85,20 +99,38 @@ export function change(previous,action,now=Date.now()){
       state.jobs={...backup.jobs,...state.jobs};
       const unique=new Map([...state.sessions,...backup.sessions].map(s=>[s.jobId+':'+s.start+':'+s.end,s]));
       const sessions=[...unique.values()].sort((a,b)=>a.start-b.start);
-      if(sessions.length>limit||sessions.some((s,i)=>i>0&&s.start<sessions[i-1].end))throw Error('The backup overlaps local history.');
+      if(Object.keys(state.jobs).length>limit||sessions.length>limit)throw Error('Combined history is too large.');
+      if(sessions.some((s,i)=>i>0&&s.start<sessions[i-1].end))throw Error('The backup overlaps local history.');
       state.sessions=sessions;
       state.settings=backup.settings;
       break;
     }
     default: throw Error('Unsupported local timer action.');
   }
+  if(Object.keys(state.jobs).length>limit)throw Error('Too many saved jobs.');
   if(JSON.stringify(state)===before)return previous;
   state.revision++;
   return state;
 }
 
-export function backupOf(state){
-  return {version:1,jobs:state.jobs,sessions:state.sessions,settings:state.settings};
+export function backupOf(state,now=Date.now()){
+  const copy=structuredClone(state);
+  finalize(copy,now);
+  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings};
+}
+
+export function elapsed(state,now=Date.now()){
+  const a=state.active;
+  if(!a)return 0;
+  const prior=state.sessions.reduce((ms,s)=>s.jobId===a.jobId&&s.start>=a.startedAt?ms+s.end-s.start:ms,0);
+  return prior+(a.since==null?0:Math.max(0,now-a.since));
+}
+
+// Export machine-safe fields only. Job names can contain arbitrary spreadsheet formulas.
+export function csvOf(state,now=Date.now()){
+  return ['Job ID,Start UTC,End UTC,Seconds',...backupOf(state,now).sessions.map(s=>
+    [s.jobId,new Date(s.start).toISOString(),new Date(s.end).toISOString(),(s.end-s.start)/1000].join(',')
+  )].join('\r\n')+'\r\n';
 }
 
 function validateBackup(data,now){
@@ -113,7 +145,7 @@ function validateBackup(data,now){
   }
   if(Object.keys(jobs).length>limit)throw Error('Backup contains too many jobs.');
   const sessions=data.sessions.map(s=>{
-    if(!s||!Object.hasOwn(jobs,s.jobId)||!Number.isSafeInteger(s.start)||!Number.isSafeInteger(s.end)||
+    if(!s||typeof s.jobId!=='string'||!Object.hasOwn(jobs,s.jobId)||!Number.isSafeInteger(s.start)||!Number.isSafeInteger(s.end)||
       s.start<0||s.start>=s.end||s.end>now)throw Error('Invalid time entry in backup.');
     return {jobId:s.jobId,start:s.start,end:s.end};
   });
@@ -136,4 +168,56 @@ export function summary(state,now=Date.now()){
     totals.today+=d;totals.week+=w;daily+=d;weekly+=w;
   }
   return {daily,weekly,byJob};
+}
+
+// Legacy exports contain both aggregate rows and timed intervals. Only exact,
+// already identified jobs and consistent, completed intervals can be merged.
+function csvRows(text){
+  const rows=[];
+  let row=[],field='',quoted=false;
+  for(let i=0;i<=text.length;i++){
+    const ch=text[i]??'\n';
+    if(ch==='"'){
+      if(quoted&&text[i+1]==='"'){field+='"';i++}
+      else quoted=!quoted;
+    }else if(!quoted&&[',','\r','\n'].includes(ch)){
+      row.push(field);field='';
+      if(row.length>64||rows.length>30000)throw Error('Too many rows or columns.');
+      if(ch!==','){
+        if(row.some(Boolean))rows.push(row);
+        row=[];
+        if(ch==='\r'&&text[i+1]==='\n')i++;
+      }
+    }else field+=ch;
+  }
+  if(quoted||!rows.length)throw Error('Invalid CSV.');
+  return rows;
+}
+
+export function importCsv(text,known,settings,now=Date.now()){
+  const [header,...rows]=csvRows(text.replace(/^\uFEFF/,''));
+  const column=(row,k)=>row[header.indexOf(k)];
+  const legacy=header.includes('schema')&&header.includes('record_type');
+  if(!legacy&&header.join(',')!=='Job ID,Start UTC,End UTC,Seconds')throw Error('Unknown Companion CSV format.');
+  const verified=new Map(known.map(cleanJob).filter(Boolean).map(j=>[j.id,j]));
+  const jobs={},sessions=[];
+  let skipped=0;
+  for(const row of rows){
+    if(legacy&&column(row,'record_type')==='context')continue;
+    if(row.length!==header.length||legacy&&(column(row,'schema')!=='squarecoil-job-timer-csv-v1'||column(row,'record_type')!=='session')){
+      skipped++;continue;
+    }
+    const jobId=legacy?column(row,'project_id'):row[0];
+    const job=verified.get(jobId);
+    const start=legacy?Number(column(row,'session_start_at')):Date.parse(row[1]);
+    const end=legacy?Number(column(row,'session_end_at')):Date.parse(row[2]);
+    const duration=legacy?Number(column(row,'session_duration_ms')):Math.round(Number(row[3])*1000);
+    if(!job||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<=0||start>=end||end>now||duration!==end-start){
+      skipped++;continue;
+    }
+    jobs[jobId]=job;
+    sessions.push({jobId,start,end});
+  }
+  if(!sessions.length)throw Error('No matched sessions. Open the matching projects and check the CSV dates.');
+  return {backup:{version:1,jobs,sessions,settings},skipped};
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {backupOf,change,empty,summary,siteUrl} from '../ledger.js';
+import {importCsv,elapsed,csvOf,backupOf,change,empty,summary,siteUrl} from '../ledger.js';
 const first={id:'900001-D1',label:'Sample design',url:'https://app.squarecoil.com/projects/sample?designOrderId=sample'};
 const other={id:'900002-D1',label:'Sample revision',url:'https://app.squarecoil.com/projects/revision'};
 const at=Date.parse('2026-12-15T11:00:00');
@@ -38,4 +38,67 @@ test('navigation allows only bounded SquareCoil job routes',()=>{
   assert.equal(siteUrl('https://example.com/projects/demo'),null);
   assert.equal(siteUrl('https://app.squarecoil.com/api/timecards/start'),null);
   assert.equal(siteUrl(first.url+'&auth=fictional'),first.url);
+});
+
+test('pause gap is excluded even if the job is reselected instead of resumed',()=>{
+  const paused=change(start(),{type:'pause'},at+1000);
+  const resumed=change(paused,{type:'start',job:first},at+5000);
+  assert.equal(elapsed(resumed,at+7000),3000);
+  assert.equal(summary(resumed,at+7000).byJob[first.id].today,3000);
+});
+test('a live backup freezes only time earned so far and cannot start a timer',()=>{
+  const running=start();
+  const backup=backupOf(running,at+3000);
+  assert.equal(running.sessions.length,0);
+  const restored=change(empty(),{type:'restore',backup},at+4000);
+  assert.equal(restored.active,null);
+  assert.equal(summary(restored,at+4000).weekly,3000);
+  assert.throws(()=>change(running,{type:'restore',backup},at+5000),/Stop/);
+  assert.throws(()=>change(empty(),{type:'restore',backup},at+1000),/Invalid/);
+});
+test('daily and Monday totals split at local midnight',()=>{
+  const mon=new Date(2026,11,14,0,0,0).getTime();
+  const s=change(empty(),{type:'start',job:first},mon-1000);
+  const totals=summary(s,mon+2000);
+  assert.equal(totals.daily,2000);assert.equal(totals.weekly,2000);
+  assert.equal(elapsed(s,mon+2000),3000);
+});
+test('recovery stops charging at last heartbeat and preserves paused elapsed',()=>{
+  const paused=change(start(),{type:'recover'},at+2500);
+  assert.equal(paused.active.recovered,true);
+  assert.equal(elapsed(paused,at+36000000),2500);
+  assert.equal(change(paused,{type:'resume'},at+30000).active.recovered,undefined);
+});
+test('no future clock time, untrusted spreadsheet text or unsafe URLs enter output',()=>{
+  assert.equal(elapsed(start(),at-5000),0);
+  const s=change(empty(),{type:'start',job:{...first,label:'=TEST()'}},at);
+  assert.doesNotMatch(csvOf(s,at+2000),/TEST/);
+  for(const url of ['/projects/new','/projects/id/delete','/projects/%2E%2E','//example.com/projects/id','javascript:void(0)','/timecards'])
+    assert.equal(siteUrl(url),null);
+});
+test('archive cannot clear sessions while active or with a stale count',()=>{
+  const s=start();
+  assert.throws(()=>change(s,{type:'archive',count:0},at+1),/Stop/);
+  const stopped=change(s,{type:'stop'},at+2000);
+  assert.throws(()=>change(stopped,{type:'archive',count:2}),/backup/);
+  assert.equal(change(stopped,{type:'archive',count:1}).sessions.length,0);
+});
+
+test('legacy CSV uses dated project sessions once and skips mismatches, never aggregate rows',()=>{
+  const known={...first,id:'900001'};
+  const schema='squarecoil-job-timer-csv-v1';
+  const csv=['schema,record_type,project_id,label,session_start_at,session_end_at,session_duration_ms',
+    schema+',context,900001,Example,,,',
+    schema+',session,900001,"Test, quoted",1000,2500,1500',
+    schema+',session,900001,"Test, quoted",1000,2500,1500',
+    schema+',session,900002,Unknown,1000,2500,1500',
+    schema+',session,900001,Inconsistent,1000,2500,500',
+  ].join('\r\n');
+  const {backup,skipped}=importCsv(csv,[known],empty().settings,at);
+  assert.equal(skipped,2);
+  const merged=change(empty(),{type:'restore',backup},at);
+  assert.equal(merged.sessions.length,1);
+  assert.equal(merged.active,null);
+  assert.throws(()=>importCsv(csv,[first],empty().settings),/No matched/);
+  assert.deepEqual(importCsv(csvOf(merged),[known],empty().settings).backup.sessions,merged.sessions);
 });

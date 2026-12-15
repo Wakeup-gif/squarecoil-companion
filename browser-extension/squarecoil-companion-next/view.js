@@ -1,171 +1,315 @@
-import {backupOf,stateKey,summary} from './ledger.js';
+import {visibleClocks} from './site.js';
+import {importCsv,backupOf,csvOf,elapsed,stateKey,summary} from './ledger.js';
 
 const fmt=ms=>{
   const n=Math.max(0,Math.floor(ms/1000));
   return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
 };
+const short=ms=>ms<60000?Math.floor(ms/1000)+'s':(ms>=3600000?Math.floor(ms/3600000)+'h ':'')+Math.floor(ms/60000)%60+'m';
+const describe=j=>j?.label?.replace(new RegExp('^'+j.id+'\\s*[-·–—:]?\\s*'),'')||'';
+const write=(n,t)=>{if(n.textContent!==t)n.textContent=t};
+function el(tag,text,cls){
+  const n=document.createElement(tag);
+  if(text!==undefined)n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+}
+function button(label,fn,cls){
+  const n=el('button',label,cls);
+  n.type='button';n.addEventListener('click',event=>{if(event.isTrusted)fn()});
+  return n;
+}
+function icon(name){
+  const paths={
+    clock:'M9 2h6 M12 5v2 M19 6l-1.6 1.6 M12 9v4l3 2 M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+    minimize:'M5 12h14',expand:'M5 12h14 M12 5v14',
+    search:'M16 16l5 5 M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+    open:'M7 17 17 7M7 7h10v10',pause:'M8 5v14 M16 5v14',stop:'M6 6h12v12H6z',play:'M7 5v14l12-7z',
+  };
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',paths[name]);svg.append(p);
+  return svg;
+}
+function download(name,text,type){
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const link=el('a');link.download='companion-'+name;link.href=url;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
 export function applyTheme(target,theme){
-  for(const key of ['canvas','surface','ink','muted','line','accent','onAccent']){
+  for(const key of ['canvas','surface','raised','field','selection','ink','muted','line','accent','onAccent']){
     const value=theme?.[key];
     if(typeof value==='string'&&CSS.supports('color',value))target.style.setProperty('--companion-'+key,value);
     else target.style.removeProperty('--companion-'+key);
   }
   if(theme?.font&&CSS.supports('font-family',theme.font))target.style.fontFamily=theme.font;
   else target.style.removeProperty('font-family');
-  target.style.colorScheme=theme?.scheme==='dark'?'dark':theme?.scheme==='light'?'light':'light dark';
+  target.style.colorScheme=['light','dark'].includes(theme?.scheme)?theme.scheme:'light dark';
   target.classList.toggle('outlined',theme?.outlined===true);
 }
 
 export function mount(root,{panel=false}={}){
   root.className='companion'+(panel?' overlay':'');
-  const el=(tag,text,klass)=>{
-    const item=document.createElement(tag);
-    if(text!==undefined)item.textContent=text;
-    if(klass)item.className=klass;
-    return item;
-  };
-  const button=(title,fn,klass)=>{
-    const b=el('button',title,klass);b.type='button';b.addEventListener('click',fn);return b;
-  };
-  let data=null,section='Timer',selected='',query='',collapsed=false,error='',busy=false;
-  let confirmation='';
-  let tick=()=>{};
+  let data=null,section='Timer',query='',collapsed=false,error='',busy=false,signature='',notice='',limit=25;
+  let readouts=0;
+  let tick=()=>{},draft=null,archiveRevision=null;
   async function send(type,props={}){
-    if(busy&&type!=='read')return;
-    if(type!=='read'){busy=true;error='';confirmation='';}
+    const read=type==='read';
+    if(busy&&!read)return;
+    if(!read){busy=true;error='';notice=''}
     try{
       const result=await chrome.runtime.sendMessage({type,revision:data?.state.revision,...props});
       if(result?.error)throw Error(result.error);
-      if(result?.state)data=result;
-      if(type==='restore')confirmation='Backup merged.';
-    }catch(e){error=e.message;}
-    finally{if(type!=='read')busy=false;}
+      if(!result?.state)throw Error('Reload the page to reconnect Companion.');
+      if(data&&result.state.revision<data.state.revision)return;
+      const {theme,...rest}=result.context??{};
+      applyTheme(root,theme);
+      const next=JSON.stringify([result.state.revision,rest,result.openJobs]);
+      data=result;
+      if(read&&signature===next)return;
+      signature=next;
+      if(type==='settings'){draft=null;notice='Settings saved.'}
+      if(type==='restore'){draft=null;notice='Backup merged.'}
+      if(type==='archive'){archiveRevision=null;notice='Local history archived.'}
+    }catch(e){
+      error=e.message;
+      if(read){data=null;signature=''}
+    }finally{if(!read)busy=false;}
     render();
   }
   function render(){
     tick=()=>{};
     const header=el('header');
-    header.append(el('strong','Companion'),el('span','Local timer','subtitle'));
-    if(panel)header.append(button(collapsed?'Expand':'Minimize',()=>{collapsed=!collapsed;render()},'quiet'));
+    const s=data?.state,c=data?.context,a=s?.active;
+    const running=a?.since!=null;
+    const phase=running?'Running':a?'Paused':'Inactive';
+    root.hidden=!!(panel&&s&&!s.settings.pinPanel);
+    root.classList.toggle('mini',collapsed);
+    header.append(icon('clock'),el('strong',collapsed&&a?a.jobId:'Companion'));
+    const status=el('span',phase,'phase '+phase.toLowerCase());
+    header.append(status);
+    if(panel){
+      const toggle=button('',()=>{collapsed=!collapsed;render()},'icon');
+      toggle.title=collapsed?'Expand':'Minimize';toggle.setAttribute('aria-label',toggle.title);
+      toggle.append(icon(collapsed?'expand':'minimize'));header.append(toggle);
+    }
     root.replaceChildren(header);
-    if(!data){root.append(el('p',error?'Connection unavailable':'Loading local timer…','notice'));return}
-    applyTheme(root,data.context?.theme);
-    const s=data.state,c=data.context;
-    if(panel&&!s.settings.pinPanel){root.hidden=true;return}
-    root.hidden=false;
-    if(collapsed)return;
-    const nav=el('nav');
+    if(!s){root.append(el('p',error||'Loading local timer…','notice'));return}
+    if(collapsed){
+      tick=()=>write(status,a?fmt(elapsed(s))+' · '+phase:'Local');
+      tick();return;
+    }
+    const nav=el('nav');nav.setAttribute('aria-label','Companion');
     for(const page of ['Timer','History','Settings']){
-      const item=button(page,()=>{section=page;render()});
-      item.setAttribute('aria-pressed',String(section===page));nav.append(item);
+      const n=button(page,()=>{section=page;error=notice='';render()});
+      n.setAttribute('aria-pressed',String(section===page));nav.append(n);
     }
     root.append(nav);
-    if(error){const alert=el('p',error,'notice');alert.setAttribute('role','alert');root.append(alert)}
-    if(confirmation){const status=el('p',confirmation,'notice');status.setAttribute('role','status');root.append(status)}
+    const body=el('div',undefined,'page');root.append(body);
+    if(error||notice){
+      const message=el('p',error||notice,'notice');message.setAttribute('role',error?'alert':'status');
+      body.append(message);
+    }
     if(section==='Timer'){
-      const active=s.active;
-      const clock=el('div',undefined,'clock');
-      const amount=el('span','');amount.className='elapsed';
-      const phase=el('span',active?(active.since==null?'Paused':'Running'):'Inactive','badge');
-      clock.append(amount,phase);
-      root.append(clock,el('p',active?s.jobs[active.jobId]?.label??active.jobId:c?.job?.label??'Choose a job','context'));
-      const totals=el('div',undefined,'totals');
-      const today=el('span',''),week=el('span',''),jobToday=el('span',''),warning=el('p','Daily job threshold reached','warning');
-      warning.setAttribute('role','status');
-      totals.append(today,week,jobToday);root.append(totals,warning);
-      tick=()=>{
-        const now=Date.now();
-        const aggregate=summary(s,now);
-        const duration=aggregate.byJob[active?.jobId]?.today??0;
-        const previous=active?s.sessions.filter(x=>x.jobId===active.jobId&&x.start>=(active.startedAt??now))
-          .reduce((total,x)=>total+x.end-x.start,0):0;
-        amount.textContent=fmt(previous+(active?.since==null?0:now-active.since));
-        today.textContent='Today '+fmt(aggregate.daily);
-        week.textContent='This week '+fmt(aggregate.weekly);
-        jobToday.textContent=active?'Job today '+fmt(duration):'';
-        warning.hidden=!s.settings.warnMinutes||!active||duration<s.settings.warnMinutes*60000;
-      };tick();
+      const jobs=new Map();
+      for(const j of [c?.job,...data.openJobs,...(c?.jobs??[]),...Object.values(s.jobs).reverse()]){
+        if(j&&!jobs.has(j.id))jobs.set(j.id,j);
+      }
+      const focus=a?s.jobs[a.jobId]:c?.job;
+      const card=el('section',undefined,'hero');
+      const info=el('div',undefined,'context');
+      info.append(el('b',focus?.id??'Local timer'),el('span',focus?describe(focus):'Choose a job below'));
+      info.title=info.textContent;
+      const amount=el('div','','elapsed');
       const actions=el('div',undefined,'actions');
-      if(active)actions.append(button(active.since==null?'Resume':'Pause',()=>send(active.since==null?'resume':'pause'),'primary'),button('Stop',()=>send('stop')));
-      else{
-        const start=button('Start local timer',()=>send('start',{id:selected||c?.job?.id}),'primary');
-        start.disabled=!(selected||c?.job?.id);actions.append(start);
-      }
-      root.append(actions);
-      if(!c?.ready)root.append(el('p','SquareCoil page disconnected. Saved local jobs are available.','notice'));
-      else{
-        const status=el('p','Company timecard: '+(c.company==='unknown'?'Unverified here':c.company)+' · Design timer: '+(c.design==='unknown'?'Unverified here':c.design),'site-state');
-        root.append(status);
-      }
-      const search=el('input');search.type='search';search.placeholder='Find job';search.value=query;search.setAttribute('aria-label','Find job');
-      const resultList=el('div',undefined,'job-list');
+      const action=(title,type,graphic,cls='primary')=>{
+        const b=button(title,()=>send(type,{id:focus?.id}),cls);b.prepend(icon(graphic));
+        b.disabled=!focus;actions.append(b);
+      };
+      if(a){action(running?'Pause':'Resume',running?'pause':'resume',running?'pause':'play');action('Stop','stop','stop','secondary')}
+      else action('Start local timer','start','play');
+      const meter=el('progress');meter.setAttribute('aria-label','Daily job warning');
+      const stats=el('div',undefined,'stats');
+      const cells=['Job today','Today','This week'].map(label=>{
+        const col=el('div'),val=el('strong','');col.append(el('small',label),val);stats.append(col);return val;
+      });
+      const threshold=s.settings.warnMinutes*60000;
+      meter.hidden=!focus||!threshold;meter.max=threshold||1;
+      const warning=el('div','Daily job threshold reached','warning');warning.setAttribute('role','status');
+      card.append(info,amount,meter,warning,actions);
+      body.append(card,stats);
+      if(a?.recovered)body.append(el('p','Chrome restarted. Paused at the last saved check.','notice'));
+      if(!c?.ready)body.append(el('p',c?.theme&&panel?'Waiting for SquareCoil…':'SquareCoil disconnected. Local jobs still work.','notice'));
+      else if(c.ambiguous)body.append(el('p','No single order identified. Choose a job below.','notice'));
+      const searchBar=el('div',undefined,'search');
+      const search=el('input');search.type='search';search.placeholder='Find job by name or number';search.value=query;search.setAttribute('aria-label','Find job');
+      searchBar.append(icon('search'),search);
+      const results=el('div',undefined,'job-list');
+      const openIds=new Set(data.openJobs.map(j=>j.id));
+      const clocks=new Map();
       const updateJobs=()=>{
-        resultList.replaceChildren();
-        const jobs=new Map(Object.values(s.jobs).map(job=>[job.id,job]));
-        for(const j of c?.jobs??[])jobs.set(j.id,j);
-        for(const j of [...jobs.values()].filter(j=>(j.id+' '+j.label).toLowerCase().includes(query.toLowerCase())).slice(0,15)){
-          const item=el('div',undefined,'job');
-          const select=button(j.label.startsWith(j.id)?j.label:j.id+' · '+j.label,()=>{selected=j.id;render()},'job-label');
-          select.setAttribute('aria-pressed',String(j.id===selected));
-          item.append(select,button(active?'Switch':'Track',()=>send('start',{id:j.id})),button('Open',()=>send('navigate',{id:j.id}),'quiet'));
-          resultList.append(item);
+        results.replaceChildren();clocks.clear();
+        const filtered=[...jobs.values()].filter(j=>(j.id+' '+j.label).toLowerCase().includes(query.trim().toLowerCase()));
+        let count=0;
+        for(const j of filtered.slice(0,limit)){
+          if(count===0||openIds.has(filtered[count-1]?.id)!==openIds.has(j.id))
+            results.append(el('h3',openIds.has(j.id)?'Open tabs':'Other jobs'));
+          count++;
+          const row=el('div',undefined,'job'+(j.id===a?.jobId?' current':''));
+          const label=el('div',undefined,'job-name');
+          label.append(el('b',j.id),el('small',describe(j)||'Project detail'));
+          label.title=j.label;
+          const time=el('span','','time');clocks.set(j.id,time);
+          const track=button(j.id===a?.jobId?'Current':a?'Switch':'Track',()=>send('start',{id:j.id}),'track');
+          track.disabled=j.id===a?.jobId;
+          const open=button('',()=>send('navigate',{id:j.id}),'icon');
+          open.append(icon('open'));open.setAttribute('aria-label','Open '+j.id);open.title='Go to project';
+          row.append(label,time,track,open);results.append(row);
         }
-        if(!resultList.childElementCount)resultList.append(el('p','No matching jobs','empty'));
+        if(filtered.length>limit)results.append(button('Show more',()=>{limit+=25;updateJobs()},'more'));
+        if(!count)results.append(el('p',jobs.size?'No matching jobs':'Open a SquareCoil project to begin.','empty'));
+        tick();
       };
-      search.addEventListener('input',()=>{query=search.value;updateJobs()});updateJobs();
-      root.append(search,resultList);
+      search.addEventListener('input',()=>{query=search.value;limit=25;updateJobs()});
+      body.append(searchBar,results);
+      const seen=el('div',undefined,'site-state');
+      let readout;
+      if(c?.ready){
+        const onPage=el('small'),onOrder=el('small');
+        seen.append(onPage,onOrder);
+        readout=async()=>{
+          if(!seen.isConnected||root.hidden||document.hidden)return;
+          const seq=++readouts;
+          let visible;
+          try{
+            visible=panel?visibleClocks(document,c.design!=='unknown'?c.job?.id:null):await chrome.runtime.sendMessage({type:'read-clocks'});
+          }catch{visible={}}
+          if(seq!==readouts)return;
+          const label=(n,key,obj)=>{
+            n.hidden=!obj;
+            write(n,obj?key+' · '+obj.id+' · '+obj.time:'');
+          };
+          label(onPage,'Site header',visible?.header);
+          label(onOrder,'Order',visible?.order?.id===c.job?.id?visible?.order:null);
+          seen.hidden=seen.childElementCount===2&&onPage.hidden&&onOrder.hidden;
+        };
+        for(const [k,v] of [['Company timecard',c.company],['Design timer',c.design]]){
+          if(v&&v!=='unknown')seen.append(el('small',k+': '+v+(k==='Design timer'&&c.job?' · '+c.job.id:'')));
+        }
+        if(seen.childElementCount)body.append(seen);
+      }
+      tick=()=>{
+        readout?.();
+        const now=Date.now(),totals=summary(s,now);
+        const today=totals.byJob[focus?.id]?.today??0;
+        write(amount,fmt(elapsed(s,now)));
+        [today,totals.daily,totals.weekly].forEach((ms,i)=>write(cells[i],short(ms)));
+        meter.value=today;meter.title=short(today)+' of '+s.settings.warnMinutes+' min';
+        warning.hidden=!threshold||today<threshold;
+        card.classList.toggle('over',!warning.hidden);
+        for(const [id,n] of clocks){
+          const ms=totals.byJob[id]?.today??0;
+          write(n,short(ms));n.classList.toggle('over',!!threshold&&ms>=threshold);
+          n.title='Today · '+fmt(ms);
+        }
+      };
+      updateJobs();
     }else if(section==='History'){
-      const title=el('h2','History');
-      const totals=summary(s);
-      root.append(title,el('p','Today '+fmt(totals.daily)+' · This week '+fmt(totals.weekly),'totals'));
-      const jobs=Object.entries(totals.byJob).filter(([,t])=>t.week>0);
-      if(jobs.length){
-        root.append(el('h3','Time by job'));
-        for(const [id,t] of jobs)root.append(el('p',id+' · '+fmt(t.today)+' today · '+fmt(t.week)+' this week','entry'));
+      const head=el('div',undefined,'row');
+      head.append(el('h2','Time by job'),button('Save CSV',()=>download('sessions.csv',csvOf(s),'text/csv')));
+      const grid=el('div',undefined,'ledger');
+      const history=el('div',undefined,'ledger sessions');
+      const more=button('Show more',()=>{limit+=25;render()},'more');
+      body.append(head,grid,el('h3','Saved sessions'),history);
+      for(const entry of s.sessions.slice(-limit).reverse()){
+        const line=el('div',undefined,'row');
+        const when=new Date(entry.start).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+        line.append(el('b',entry.jobId),el('small',when),el('span',fmt(entry.end-entry.start)));
+        line.title=new Date(entry.start).toLocaleString()+' – '+new Date(entry.end).toLocaleString();
+        history.append(line);
       }
-      root.append(el('h3','Saved sessions'));
-      for(const item of s.sessions.slice(-80).reverse()){
-        root.append(el('p',item.jobId+' · '+new Date(item.start).toLocaleString()+' · '+fmt(item.end-item.start),'entry'));
-      }
-      if(!s.sessions.length)root.append(el('p','No completed sessions yet.','empty'));
+      if(s.sessions.length>limit)body.append(more);
+      if(!s.sessions.length)history.append(el('p','No completed sessions yet.','empty'));
+      let prev='';
+      tick=()=>{
+        const totals=summary(s);
+        const rows=[...Object.entries(totals.byJob).filter(([,t])=>t.week>0).map(([id,t])=>[id,fmt(t.today),fmt(t.week)]),
+          ['Total',fmt(totals.daily),fmt(totals.weekly)]];
+        if(JSON.stringify(rows)===prev)return;
+        prev=JSON.stringify(rows);grid.replaceChildren();
+        for(const values of [['Job','Today','This week'],...rows]){
+          const line=el('div',undefined,'row');
+          for(const value of values)line.append(el('span',value));
+          grid.append(line);
+        }
+      };tick();
     }else{
-      root.append(el('h2','Settings'));
       const form=el('form');
-      const setting=(title,type,value)=>{
-        const l=el('label',title);
-        const input=el('input');input.type=type;
-        if(type==='checkbox')input.checked=value;
-        else{input.value=value;input.min='0';input.max='1440';input.required=true;}
-        l.append(input);form.append(l);return input;
+      const settings=draft??s.settings;
+      const setting=(label,key,type='checkbox')=>{
+        const row=el('label',label),n=el('input');n.type=type;
+        if(type==='checkbox')n.checked=settings[key];
+        else{n.value=settings[key];n.min='0';n.max='1440';n.required=true}
+        n.addEventListener('input',()=>{draft={...(draft??s.settings),[key]:type==='checkbox'?n.checked:n.value}});
+        row.append(n);form.append(row);
       };
-      const follow=setting('Follow job tabs while running','checkbox',s.settings.followTabs);
-      const pin=setting('Show timer on SquareCoil','checkbox',s.settings.pinPanel);
-      const warn=setting('Daily job warning in minutes (0 turns it off)','number',s.settings.warnMinutes);
+      setting('Follow job tabs while running','followTabs');
+      setting('Show timer on SquareCoil','pinPanel');
+      setting('Daily job warning in minutes (0 turns it off)','warnMinutes','number');
       const save=el('button','Save settings','primary');save.type='submit';form.append(save);
       form.addEventListener('submit',e=>{
-        e.preventDefault();send('settings',{settings:{followTabs:follow.checked,pinPanel:pin.checked,warnMinutes:warn.value}});
+        e.preventDefault();
+        if(e.isTrusted)send('settings',{settings:draft??s.settings});
       });
-      root.append(form,el('p','Appearance follows SquareCoil and your Color Editor.','notice'),el('h3','Backup'));
-      root.append(button('Save backup',()=>{
-        const url=URL.createObjectURL(new Blob([JSON.stringify(backupOf(s),null,2)],{type:'application/json'}));
-        const link=el('a');link.download='squarecoil-companion-backup.json';link.href=url;link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-      }));
-      const file=el('input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Restore Companion backup');
-      file.addEventListener('change',async()=>{
-        try{
-          const input=file.files[0];if(!input)return;
-          if(input.size>4_000_000)throw Error('Backup is too large.');
-          await send('restore',{backup:JSON.parse(await input.text())});
-        }catch(e){error=e.message;render();}
+      body.append(form,el('p','Colors and outlines follow SquareCoil and your Color Editor.','hint'),el('h3','Backup & recovery'));
+      const backup=button('Save backup',()=>{
+        download('backup.json',JSON.stringify(backupOf(s)),'application/json');
       });
-      root.append(el('p','Restore merges completed sessions. Stop local timing first.','notice'),file);
+      const rail=el('div',undefined,'actions');rail.append(backup);body.append(rail);
+      if(panel)body.append(el('p','Use the Chrome popup to restore or archive history.','hint'));
+      else{
+        const file=el('input');file.type='file';file.hidden=true;file.accept='.json,.csv,application/json,text/csv';
+        file.setAttribute('aria-label','Restore Companion backup');
+        const pick=button('Restore',()=>file.click());pick.disabled=!!a;
+        rail.append(pick,file);
+        const archive=button('Archive saved sessions',()=>{archiveRevision=s.revision;file.click()},'more');
+        archive.disabled=!!a||!s.sessions.length;
+        file.addEventListener('cancel',()=>{archiveRevision=null});
+        file.addEventListener('change',async()=>{
+          try{
+            const input=file.files[0];if(!input)return;
+            if(input.size>10_000_000)throw Error('Backup is too large.');
+            const raw=await input.text();
+            if(archiveRevision===null&&/\.csv$/i.test(input.name)){
+              const {backup,skipped}=importCsv(raw,[...Object.values(s.jobs),...data.openJobs,...(c?.jobs??[])],s.settings);
+              const revision=s.revision;
+              const review=el('div',undefined,'notice');
+              review.append(el('p',backup.sessions.length+' matched · '+skipped+' skipped. Summary rows excluded.'));
+              review.append(button('Merge CSV',()=>{
+                if(data.state.revision!==revision){error='History changed. Review your CSV again.';render();return}
+                send('restore',{backup});
+              }),button('Cancel',render));
+              rail.replaceWith(review);return;
+            }
+            const backup=JSON.parse(raw);
+            if(archiveRevision!==null){
+              if(archiveRevision!==s.revision||JSON.stringify(backup)!==JSON.stringify(backupOf(s)))
+                throw Error('Choose the exact backup of your current history.');
+              const confirm=button('Clear '+s.sessions.length+' backed-up sessions',()=>send('archive',{count:s.sessions.length}));
+              archive.replaceWith(confirm);
+            }else await send('restore',{backup});
+          }catch(e){error=e.message;render()}
+          finally{archiveRevision=null;file.value=''}
+        });
+        body.append(el('p',a?'Stop local timing to restore or archive.':'Restore JSON or review CSV sessions. Archiving requires an exact JSON backup.','hint'),archive);
+      }
     }
+    root.append(el('footer','Local only · SquareCoil clocks stay unchanged'));
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&changes[stateKey]||area==='session'&&changes['companion.contexts.v1']&&!panel)send('read');
+    if(area==='local'&&changes[stateKey]||area==='session'&&changes['companion.contexts.v1'])send('read');
   });
-  setInterval(()=>{tick()},1000);
+  setInterval(()=>tick(),1000);
   send('read');
   return ()=>send('read');
 }

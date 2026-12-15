@@ -1,12 +1,57 @@
 {
   "manifest_version": 3,
   "name": "SquareCoil Companion",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local job timing for the redesigned SquareCoil workspace.",
-  "permissions": ["storage"],
-  "background": {"service_worker":"worker.js","type":"module"},
-  "action": {"default_popup":"popup.html"},
-  "content_scripts": [{"matches":["https://app.squarecoil.com/*"],"js":["bootstrap.js"],"run_at":"document_idle"}],
-  "web_accessible_resources": [{"resources":["content.js","view.js","ledger.js","site.js","theme.css"],"matches":["https://app.squarecoil.com/*"]}],
-  "content_security_policy": {"extension_pages":"script-src 'self'; object-src 'none'; connect-src 'none'"}
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    },
+    "default_title": "SquareCoil Companion · Local timer"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://app.squarecoil.com/*"
+      ],
+      "js": [
+        "bootstrap.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "content.js",
+        "view.js",
+        "ledger.js",
+        "site.js",
+        "theme.css"
+      ],
+      "matches": [
+        "https://app.squarecoil.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
 }
