@@ -17,6 +17,10 @@ async function state(){
   if(stored===undefined)return empty();
   if(stored?.version!==1||!Array.isArray(stored.sessions)||!stored.jobs||!stored.settings)
     throw Error('Local history is unreadable. Original data was left in place.');
+  if(stored.settings.embed===undefined||stored.settings.hideGenie===undefined){
+    stored.settings.embed??=true;stored.settings.hideGenie??=true;
+    await chrome.storage.local.set({[stateKey]:stored});
+  }
   if(stored.settings.followClock===undefined){
     stored.settings.followClock=!stored.active&&!stored.settings.followTabs;
     await chrome.storage.local.set({[stateKey]:stored});
@@ -143,9 +147,17 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       return response(previous);
     }
     if(message.revision!==previous.revision)throw Error('Changed in another tab. Try again.');
-    if(!['start','pause','resume','stop','settings','restore','archive','hold','release'].includes(message.type))throw Error('Unsupported action.');
+    if(!['start','pause','resume','stop','settings','restore','archive','hold','release','pin','unpin','earlier','later','tag','untag','compact'].includes(message.type))throw Error('Unsupported action.');
     const action={type:message.type,id:message.id};
-    if(message.type==='start')action.job=jobById(message.id);
+    if(['start','pin'].includes(message.type))action.job=jobById(message.id);
+    if(message.type==='compact')action.value=message.value===true;
+    if(message.type==='tag'){
+      if(!live||!context.ready||context.ambiguous||context.job?.id!==message.id||
+         (await focused())?.id!==sender.tab.id||
+         await chrome.tabs.sendMessage(sender.tab.id,{type:'verify-local-tag'})!==message.id)
+        throw Error('Open one matching design order on the active project first.');
+      action.job=context.job;
+    }
     if(message.type==='settings')action.settings=message.settings;
     if(['restore','archive'].includes(message.type)&&!popup)throw Error('Use the extension popup for recovery.');
     if(message.type==='restore')action.backup=message.backup;

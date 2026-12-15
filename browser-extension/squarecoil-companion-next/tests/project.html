@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" class="dark"><meta charset="utf-8"><title>Fictional project · Companion</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:dark;--background:#101217;--card:#242933;--foreground:#f5f7fb;--muted-foreground:#b3bdcd;--border:#535e70;--primary:#b1caff;--primary-foreground:#142136}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font:14px/1.5 system-ui}
+header{display:flex;align-items:center;gap:18px;min-height:58px;padding:0 30px;background:#191c23}
+header button{display:flex;align-items:center;gap:9px;margin-left:auto;color:#85dfc1}
+button{background:#313848;border:0;border-radius:8px;padding:8px 13px;color:inherit;font:inherit}
+a{color:var(--primary);text-decoration:none}
+main{width:min(1230px,96vw);margin:24px auto}
+h1,h2,h3,p{margin:0} h1{font-size:27px;letter-spacing:-.9px}
+h1 span:first-child{font-size:18px;margin-right:12px;color:var(--primary)}
+h2{font-size:21px;letter-spacing:-.4px} h3{font-size:17px;margin-bottom:12px}
+small,.muted{color:#b3bdcd}
+.summary,nav,.panel,.border-y{background:var(--card);border-radius:15px;padding:18px 23px}
+.summary{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;margin-block:15px}
+.summary .text-brand-foreground{display:grid;background:#304668;padding:9px 18px;border-radius:9px}
+nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:8px 16px;margin-bottom:18px}
+nav button{background:transparent}nav .selected{color:var(--primary);background:#304668}
+section[role=region]{display:grid;grid-template-columns:1fr 410px;gap:18px;margin-top:14px;align-items:start}
+.panel{padding:24px}
+.panel p{margin-block:12px;max-width:58ch}
+.order{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
+.order p{margin:0;color:var(--muted-foreground)}
+.file{border-radius:10px;padding:14px 17px;background:#303746}
+.border-y{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));padding:17px}
+.border-y:before{content:"Order details";font-size:17px;font-weight:610;grid-column:1/-1}
+.border-y p{font-size:12px;color:var(--muted-foreground)}
+.border-y>div:not(.hours)>button{width:100%;text-align:left;padding-left:0;background:transparent}
+.hours{display:grid;grid-template-columns:minmax(0,1fr);grid-column:1/-1;gap:11px}
+.hours>div{display:flex;justify-content:space-between;align-items:center}
+.hours input{background:#171b23;padding:6px 12px;width:100px;color:var(--foreground);border:1px solid var(--border);border-radius:7px}
+.hours>button{justify-self:end}
+.rounded-full{position:absolute;right:20px;bottom:16px;border:2px solid orange;border-radius:50%;width:62px;height:62px}
+@media(max-width:900px){section[role=region]{display:flex;flex-direction:column-reverse}.border-y,.panel{width:100%}.summary{grid-template-columns:1fr}}
+</style>
+<header class="bg-sidebar"><strong>SquareCoil</strong><a href="/projects/demo">Projects</a><a href="/timecards">My Time</a>
+<button id="company"><span aria-hidden="true"></span><span id="elapsed">0:41:00</span><span id="clock-job">900021 · West Hall</span></button></header>
+<main>
+<a href="/projects/demo">← Projects</a>
+<div class="summary flex flex-col"><div class="flex flex-col min-w-0"><div><h1 class="font-heading"><span class="text-brand-electric">900021</span><span>West Hall · Visitor signage</span></h1></div><p class="muted">Fictional project · North entrance</p></div>
+<div class="rounded-xl text-brand-foreground"><small>Project status</small><b>Pending drawings</b></div></div>
+<nav><button>Overview</button><button>Messages</button><button class="selected">Design</button><button>Process</button><button>Timeline</button><button>Work Orders</button><button>Files &amp; Photos</button></nav>
+<h2>Design orders</h2>
+<section role="region">
+<div class="panel"><div class="order"><div><p>Design order</p><h2>900021-D2</h2></div><button>Edit ↗</button></div>
+<h3>Description</h3><p>Prepare an updated visitor directory for the north entrance. Show two layouts for the accessible route and elevator markers.</p>
+<p>Use the revised floor names from the last review. Keep the lettering consistent across the lobby and corridor signs.</p>
+<h3>Final drawings</h3><div class="file">Visitor directory · Review set.pdf</div></div>
+<div class="grid border-y">
+<div><p>Type</p><button>Presentation</button></div>
+<div><p>Due</p><button>Dec 18, 2026</button></div>
+<div><p>Designer</p><button>Sample designer</button></div>
+<div><p>Workflow status</p><button>In progress</button></div>
+<div class="flex hours"><div><p>Hours</p><input readonly placeholder="— hrs"></div><button id="native">Start timer</button></div>
+</div></section>
+</main>
+<button aria-label="Genie" class="rounded-full"><img alt="Genie" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'/%3E"></button>
+<aside aria-label="Genie" hidden><button aria-label="Close Genie"></button></aside>
+<script>
+window.attempts=0;
+document.addEventListener('click',e=>{if(e.target.closest('button,a'))window.attempts++},true);
+window.seconds=2460;
+setInterval(()=>{document.querySelector('#elapsed').textContent=new Date(++window.seconds*1000).toISOString().slice(11,19)},1000);
+</script></html>

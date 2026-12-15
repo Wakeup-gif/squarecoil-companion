@@ -1,7 +1,7 @@
 import {followSample,fresh} from './company.js';
 export const origin='https://app.squarecoil.com';
 export const stateKey='companion.next.v1';
-export const defaultSettings={followClock:true,followTabs:false,warnMinutes:120,pinPanel:true};
+export const defaultSettings={followClock:true,embed:true,hideGenie:true,followTabs:false,warnMinutes:120,pinPanel:true};
 const limit=10000;
 const id=/^\d{4,12}(?:-(?:D|WO)\d{1,8})?$/;
 export const empty=()=>({version:1,revision:0,active:null,jobs:{},sessions:[],settings:{...defaultSettings}});
@@ -36,6 +36,8 @@ export function cleanSettings(settings){
     followClock:settings?.followClock===true,
     followTabs:settings?.followClock!==true&&settings?.followTabs===true,
     warnMinutes:Number.isInteger(warn)&&warn>=0&&warn<=1440?warn:defaultSettings.warnMinutes,
+    hideGenie:settings?.hideGenie!==false,
+    embed:settings?.embed!==false,
     pinPanel:settings?.pinPanel!==false,
   };
 }
@@ -60,16 +62,59 @@ export function change(previous,action,now=Date.now()){
   if(state.settings.followClock&&['context','start','resume','pause','stop'].includes(action.type))
     throw Error('Use the local pause control or turn off company following first.');
   switch(action.type){
+    case 'compact':
+      state.compact=action.value===true;
+      break;
+    case 'pin':
+    case 'unpin':
+    case 'earlier':
+    case 'later': {
+      const pins=state.pins??=[];
+      const at=pins.indexOf(action.id);
+      if(action.type==='pin'){
+        if(!job||job.id!==action.id)throw Error('That job is no longer available.');
+        if(at>=0)break;
+        if(pins.length>=4)throw Error('Four saved tabs. Unpin one to make room.');
+        state.jobs[job.id]=job;
+        pins.push(job.id);
+      }else if(at>=0){
+        if(action.type==='unpin')pins.splice(at,1);
+        else{
+          const to=at+(action.type==='earlier'?-1:1);
+          if(to>=0&&to<pins.length)[pins[at],pins[to]]=[pins[to],pins[at]];
+        }
+      }
+      break;
+    }
+    case 'tag':
+    case 'untag': {
+      const f=state.follow;
+      if(!state.settings.followClock||f?.phase!=='running'||!fresh(f,now))throw Error('Wait for a confirmed company clock.');
+      if(action.type==='tag'){
+        if(!job||!validOrder(job.id,f.jobId)||job.id!==action.id)throw Error('This order does not match the active project.');
+        if(f.orderId===job.id)break;
+        state.jobs[job.id]=job;
+      }else if(!f.orderId||action.id!==f.orderId)throw Error('This tag has already changed.');
+      // Mark the boundary. Only a later advancing clock can credit either side.
+      f.cuts=[...(f.cuts??[]),{at:now,prior:f.orderId??null}];
+      if(action.type==='tag')f.orderId=job.id;
+      else delete f.orderId;
+      break;
+    }
     case 'hold':
     case 'release': {
       const f=state.follow;
       if(!state.settings.followClock||!fresh(f,now)||!['running','manual'].includes(f.phase)||
           f.jobId!==action.id)throw Error('Wait for a matching active company clock.');
+      if(action.type==='hold')delete f.cuts;
       f.manual=action.type==='hold';
       f.phase=f.manual?'manual':'checking';
       f.join=false;
       // Never credit the interval across a pause or release.
-      if(!f.manual){delete f.last;delete f.seconds}
+      if(!f.manual){
+        if(f.orderId)f.resumeTag={last:f.last,seconds:f.seconds};
+        delete f.last;delete f.seconds;
+      }
       break;
     }
     case 'context':
@@ -127,6 +172,7 @@ export function change(previous,action,now=Date.now()){
       if(sessions.some((s,i)=>i>0&&s.start<sessions[i-1].end))throw Error('The backup overlaps local history.');
       state.sessions=sessions;
       state.settings=backup.settings;
+      if(backup.pins)state.pins=[...new Set([...(state.pins??[]),...backup.pins])].slice(0,4);
       delete state.follow;
       break;
     }
@@ -141,7 +187,7 @@ export function change(previous,action,now=Date.now()){
 export function backupOf(state,now=Date.now()){
   const copy=structuredClone(state);
   finalize(copy,now);
-  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings};
+  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings,pins:copy.pins??[]};
 }
 
 export function elapsed(state,now=Date.now()){
@@ -153,8 +199,9 @@ export function elapsed(state,now=Date.now()){
 
 // Export machine-safe fields only. Job names can contain arbitrary spreadsheet formulas.
 export function csvOf(state,now=Date.now()){
-  return ['Job ID,Start UTC,End UTC,Seconds',...backupOf(state,now).sessions.map(s=>
-    [s.jobId,new Date(s.start).toISOString(),new Date(s.end).toISOString(),(s.end-s.start)/1000].join(',')
+  const tagged=state.sessions.some(s=>s.orderId);
+  return ['Job ID,Start UTC,End UTC,Seconds'+(tagged?',Design order':''),...backupOf(state,now).sessions.map(s=>
+    [s.jobId,new Date(s.start).toISOString(),new Date(s.end).toISOString(),(s.end-s.start)/1000,...(tagged?[s.orderId??'']:[])].join(',')
   )].join('\r\n')+'\r\n';
 }
 
@@ -172,9 +219,12 @@ function validateBackup(data,now){
   const sessions=data.sessions.map(s=>{
     if(!s||typeof s.jobId!=='string'||!Object.hasOwn(jobs,s.jobId)||!Number.isSafeInteger(s.start)||!Number.isSafeInteger(s.end)||
       s.start<0||s.start>=s.end||s.end>now)throw Error('Invalid time entry in backup.');
-    return {jobId:s.jobId,start:s.start,end:s.end};
+    if(s.orderId!==undefined&&(!validOrder(s.orderId,s.jobId)||!jobs[s.orderId]))throw Error('Invalid order tag in backup.');
+    return {jobId:s.jobId,start:s.start,end:s.end,...(s.orderId?{orderId:s.orderId}:{})};
   });
-  return {jobs,sessions,settings:cleanSettings(data.settings)};
+  const pins=data.pins;
+  if(pins!==undefined&&(!Array.isArray(pins)||pins.length>4||pins.some(k=>typeof k!=='string'||!Object.hasOwn(jobs,k))))throw Error('Invalid saved tabs.');
+  return {jobs,sessions,settings:cleanSettings(data.settings),pins};
 }
 
 export function summary(state,now=Date.now()){
@@ -182,7 +232,7 @@ export function summary(state,now=Date.now()){
   today.setHours(0,0,0,0);
   const week=new Date(today);
   week.setDate(today.getDate()-(today.getDay()+6)%7);
-  const byJob={};
+  const byJob={},byOrder={};
   let daily=0,weekly=0;
   const entries=state.active?.since==null?state.sessions:
     [...state.sessions,{jobId:state.active.jobId,start:state.active.since,end:now}];
@@ -191,8 +241,12 @@ export function summary(state,now=Date.now()){
     const d=duration(today),w=duration(week);
     const totals=byJob[entry.jobId]??={today:0,week:0};
     totals.today+=d;totals.week+=w;daily+=d;weekly+=w;
+    if(entry.orderId){
+      const order=byOrder[entry.orderId]??={today:0,week:0};
+      order.today+=d;order.week+=w;
+    }
   }
-  return {daily,weekly,byJob};
+  return {daily,weekly,byJob,byOrder};
 }
 
 // Legacy exports contain both aggregate rows and timed intervals. Only exact,
@@ -223,7 +277,8 @@ export function importCsv(text,known,settings,now=Date.now()){
   const [header,...rows]=csvRows(text.replace(/^\uFEFF/,''));
   const column=(row,k)=>row[header.indexOf(k)];
   const legacy=header.includes('schema')&&header.includes('record_type');
-  if(!legacy&&header.join(',')!=='Job ID,Start UTC,End UTC,Seconds')throw Error('Unknown Companion CSV format.');
+  const tagged=header.join(',')==='Job ID,Start UTC,End UTC,Seconds,Design order';
+  if(!legacy&&!tagged&&header.join(',')!=='Job ID,Start UTC,End UTC,Seconds')throw Error('Unknown Companion CSV format.');
   const verified=new Map(known.map(cleanJob).filter(Boolean).map(j=>[j.id,j]));
   const jobs={},sessions=[];
   let skipped=0;
@@ -240,11 +295,24 @@ export function importCsv(text,known,settings,now=Date.now()){
     if(!job||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<=0||start>=end||end>now||duration!==end-start){
       skipped++;continue;
     }
+    const orderId=tagged?row[4]:null;
+    if(orderId){
+      if(!validOrder(orderId,jobId)||!verified.has(orderId)){skipped++;continue}
+      jobs[orderId]=verified.get(orderId);
+    }
     jobs[jobId]=job;
-    sessions.push({jobId,start,end});
+    sessions.push({jobId,start,end,...(orderId?{orderId}:{})});
   }
   if(!sessions.length)throw Error('No matched sessions. Open the matching projects and check the CSV dates.');
   return {backup:{version:1,jobs,sessions,settings},skipped};
+}
+
+function validOrder(order,project){
+  return typeof order==='string'&&/^\d{6}-D\d{1,8}$/.test(order)&&order.split('-')[0]===project;
+}
+
+export function jobTime(totals,id,period='today'){
+  return (totals.byJob[id]?.[period]??0)+(totals.byOrder[id]?.[period]??0);
 }
 
 // The automatic ledger is closed at the most recent confirmed tick, even
@@ -253,6 +321,16 @@ export function observeCompany(previous,signal,now=Date.now()){
   if(!previous.settings.followClock||previous.active)return previous;
   const old=previous.follow;
   const {follow,interval,extend}=followSample(old,signal,now);
+  // A local hold can keep the tag, but only if the first post-resume
+  // sample still agrees with the same fresh, uninterrupted site clock.
+  const resume=old?.resumeTag;
+  const continuous=resume&&fresh(resume,now)&&follow.phase==='checking'&&
+    follow.seconds>=resume.seconds&&Math.abs((follow.seconds-resume.seconds)*1000-(now-resume.last))<=1150;
+  delete follow.resumeTag;
+  if(old?.jobId!==follow.jobId||(!fresh(old,now)&&!continuous)||['out','unknown','conflict','full'].includes(follow.phase)||
+    (follow.phase==='checking'&&old?.phase!=='manual'&&old?.last!==undefined)){
+    delete follow.orderId;delete follow.cuts;
+  }
   const s={...previous,follow};
   if(follow.jobId&&!s.jobs[follow.jobId]){
     const id=follow.jobId;
@@ -260,16 +338,25 @@ export function observeCompany(previous,signal,now=Date.now()){
     s.jobs={...s.jobs,[id]:{id,label:'Company project',source:'company',url:null}};
   }
   if(interval){
-    const tail=previous.sessions.at(-1);
-    interval.start=Math.max(interval.start,tail?.end??0);
-    if(interval.start<interval.end){
-      if(extend&&tail?.jobId===interval.jobId&&tail.end===interval.start)
-        s.sessions=[...s.sessions.slice(0,-1),{...tail,end:interval.end}];
-      else if(s.sessions.length<limit)s.sessions=[...s.sessions,interval];
+    const append=(from,to,orderId)=>{
+      const tail=s.sessions.at(-1);
+      const start=Math.max(from,tail?.end??0);
+      if(start>=to)return;
+      if(extend&&tail?.jobId===interval.jobId&&tail.end===start&&tail.orderId===(orderId||undefined))
+        s.sessions=[...s.sessions.slice(0,-1),{...tail,end:to}];
+      else if(s.sessions.length<limit)
+        s.sessions=[...s.sessions,{jobId:interval.jobId,start,end:to,...(orderId?{orderId}:{})}];
       else{follow.phase='full';follow.join=false}
+    };
+    let from=interval.start;
+    for(const cut of follow.cuts??[]){
+      const end=Math.max(from,Math.min(cut.at,interval.end));
+      append(from,end,cut.prior);from=end;
     }
+    append(from,interval.end,follow.orderId);
+    delete follow.cuts;
   }
   if(JSON.stringify(old)===JSON.stringify(follow))return previous;
-  if(old?.phase!==follow.phase||old?.jobId!==follow.jobId)s.revision++;
+  if(old?.phase!==follow.phase||old?.jobId!==follow.jobId||old?.orderId!==follow.orderId)s.revision++;
   return s;
 }

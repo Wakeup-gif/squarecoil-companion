@@ -1,6 +1,15 @@
-# SquareCoil Companion 1.2
+# SquareCoil Companion 1.3
 
 **Companion follows the company project clock by default.** It observes the visible timer while SquareCoil is open. It controls a separate local history and has no clock-in, switch-job, pause, stop or timecard commands for the site.
+
+## Where the controls are
+
+- **Job tabs** stay visible when minimized. They show today's time under the job number. The dot marks the clock's project. Select a tab to preview totals, then pin, unpin, move a pinned tab with the arrows, or open a known link. Select it again to close. Arrow keys, Home and End move focus. Enter or Space selects the focused tab.
+- **The timer shows up to five tabs** from the current clock, up to four saved pins, the page, open projects and recent history. The current clock comes first. Use the search icon to find another known job. A preview never changes timing. Manual mode offers an explicit Track locally or Switch locally action.
+- **Under Hours** on one matching design order, the Companion card separates today's project time, tagged order time and the visible site timer. The card on a recognized standalone project summary shows project time today and this week. Uncertain layouts skip the card. The floating panel still works.
+- **Tag this order** starts assigning future local time to the displayed design. The company header identifies a project and does not prove the order. A tag needs a fresh matching company clock and one visible order. Tags count inside the project total once. Use Move tag here or End tag to change the attribution. A job change, lost signal or clock-out clears the tag. A local pause can retain it if the same site clock is still confirmed on resume.
+- **My jobs** opens the full timer. Search, pause or resume locally, minimize and expand have dedicated icons. The compact panel moves clear of the inline card when space allows. Turn off **Show time inside job details** to remove the inline card or **Show timer on SquareCoil** to hide the floating panel.
+- **Hide Genie button** is enabled by default. This hides only the matched launcher in the browser. The site shortcut and drawer remain available. Turn the option off in Settings and save to show the launcher again.
 
 ## What happens during a shift
 
@@ -18,11 +27,11 @@ A stale or throttled page can cause gaps. An advancing stale header can also lag
 
 ## Install and try it
 
-1. Save a backup before changing extension versions. Disable other Companion copies. Keep Workspace Refresh and Theme Menu enabled if you use them.
-2. Open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`. Reload the SquareCoil tab. Chrome may treat a new folder as a separate extension with separate history.
+1. **Updating an unpacked 1.2 copy** — Save a local JSON backup. Between jobs, copy the contents of the new unpacked folder over the contents of the same Companion directory Chrome already uses. Open `chrome://extensions` and click Reload on that Companion entry. Refresh open SquareCoil tabs. Do not load a second copy. A different folder can get separate Chrome storage.
+2. **New installation only** — In `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select the folder containing this version’s manifest.json. Reload the SquareCoil tab. Keep Workspace Refresh and Theme Menu enabled if you use them.
 3. Look for **Following** on an active job. You can pause Companion locally without changing the company clock. There is no need to start a design timer.
 4. In **Settings**, use **Follow SquareCoil clock** for automatic tracking. Turn it off for the manual stopwatch, backup restoration or archiving. An existing manual timer must be stopped locally before switching modes. An older installation with a current manual timer or tab following keeps manual mode.
-5. The project arrow opens or focuses an observed project link. Company IDs without a verified link stay text-only. The minus sign minimizes the panel. Disable **Show timer on SquareCoil** for popup-only use.
+5. The project arrow opens or focuses an observed project link. Company IDs without a verified link stay text-only. The down chevron minimizes the panel. For popup-only use, turn off both timer displays.
 
 ## Compatibility
 
@@ -33,12 +42,16 @@ A stale or throttled page can cause gaps. An advancing stale header can also lag
 | Manual mode | A single local writer serializes actions, checks revisions and keeps intervals separate. Reselecting the running job is harmless. Paused gaps are excluded. Closing a tab does not stop a local timer. |
 | History | Session time, per-job and combined totals, Monday through Sunday in the computer’s local time, with a daily per-job threshold. Zero disables the warning. The duration bar is based on job time today. |
 | Manual recovery | Reload keeps the timer. A fresh Chrome session pauses at the last saved check. Open site tabs request a check about every 30 seconds. Suspended or closed tabs can leave a longer gap. Check before resuming. |
-| Backups | JSON includes timed intervals up to export, job labels, project links and settings. Keep backups private. Restore in manual mode from the popup with local timing stopped. Restoring a backup can restore automatic mode, which still needs new live samples. Duplicates count once. Conflicting overlaps are rejected. Archiving clears completed intervals only after checking a matching JSON backup and confirming. Save before the 10,000-interval limit. |
-| CSV | Export ID, UTC start and end, and seconds. Import this format or the original Companion v1 CSV in the popup. Only dated, consistent sessions with exact known job IDs qualify. Open the matching project first. An order ID cannot substitute for a project ID. Review skipped counts before merging. Old aggregate totals, general time and unmatched rows are excluded. Keep the original export. |
+| Backups | JSON includes timed intervals up to export, job labels, project links, saved pins, order tags and settings. Keep backups private. Restore in manual mode from the popup with local timing stopped. Restoring a backup can restore automatic mode, which still needs new live samples. Duplicates count once. Conflicting overlaps are rejected. Archiving clears completed intervals only after checking a matching JSON backup and confirming. Save before the 10,000-interval limit. |
+| CSV | Export ID, UTC start and end, seconds and an optional design-order column. Import this format or the original Companion v1 CSV in the popup. Only dated, consistent sessions with exact known job IDs qualify. Open the matching project first. An order ID cannot substitute for a project ID. Review skipped counts before merging. Old aggregate totals, general time and unmatched rows are excluded. Keep the original export. |
 | Appearance | The panel and popup share the same Timer, History and Settings views. Site tokens, system colors, Workspace Refresh and Theme Menu control the palette and outlines. A disconnected popup can fall back to system colors. |
-| Retired or replaced | No Glass or Bing options, native quick clock, automatic payroll synchronization, department automation, file-path shortcuts, individual history deletion or independent dashboard theme. Chrome tabs replace the old manual tab order. Old and new storage are separate. |
+| Retired or replaced | No Glass or Bing options, native quick clock, automatic payroll synchronization, department automation, file-path shortcuts, individual history deletion or independent dashboard theme. Pins replace the old manual tab order. The legacy extension and Companion Next use separate storage. |
 
 ## Evidence and limits
+
+The 1.3 read-only layout check found a matching project number, an expanded order, Hours and the native timer control. The visible header identified the project without an explicit order. The Genie launcher was a rounded button with an image and a Genie label. Its separate drawer has the same label and is excluded. The check did not install the new version, inject its interface into the signed-in site or operate any site controls.
+
+A separate Chrome profile loaded the unpacked extension against fictional project and timecard pages with external requests blocked. The job details test covered tagging, local hold and resume, tab previews and order, search, settings, Genie visibility, page replacement, mismatched orders, collapsed orders, Overview, a narrow display, a short desktop window and a Theme Menu preset. The replica recorded no clicks on site controls and no company write requests. Live rendering and actual shift transitions still require confirmation during normal use.
 
 The December 15, 2026 live check used Chrome DevTools MCP and ordinary visible navigation. On the project view and My Time the same passive reader as this extension saw a stable project and advancing time. The My Time running row agreed with the header within two seconds. The reader recognized Today and This Week. A read-only in-memory timing check confirmed a new interval and skipped the duration that predated observation. No production record or real ID is included here.
 
@@ -50,14 +63,16 @@ The extension reads rendered labels and colors. It requests only Chrome storage 
 
 ## Reproduce the checks
 
-Run `node --test tests/ledger.test.js tests/company.test.js` from this directory. The 20 checks cover duplicates, switches, pause gaps, recovery, weekly boundaries, backup merging, CSV, links and clock changes. An eight-hour simulation at a 1.6-second sampling interval checks for rounding drift and session fragmentation.
+Run `node --test tests/ledger.test.js tests/company.test.js tests/details.test.js` from this directory. The 27 checks cover order attribution, pinned tabs, duplicates, switches, pause gaps, recovery, weekly boundaries, backup merging, CSV, links and clock changes. An eight-hour simulation at a 1.6-second sampling interval checks for rounding drift and session fragmentation.
 
 Run `node tests/browser.mjs <playwright-core-index.mjs> <chrome-executable> <preview-folder> <refresh.user.js> <theme-menu.user.js> <unpacked-folder>` with quoted local paths. The test loads the actual unpacked extension into an isolated Chrome profile. Synthetic routes are fulfilled locally, external requests blocked and company controls instrumented. It exercises two distinct tabs, current-job detection, search, navigation, follow on and off, theme changes, an ambiguous order, loading, disconnected use, warning, settings, JSON and CSV review, archive, reload and browser restart. Popup tests open the real popup page as an extension tab. The toolbar bubble and the production site still need user-profile acceptance.
+
+Run `node tests/embedded.mjs` with the same arguments as the browser test for job cards, compact tabs, the Genie setting, collision checks and visual evidence. The examples use synthetic job IDs.
 
 ## Source guide
 
 - `company.js` reads the company clock, checks freshness and resolves competing samples. It never calls a site control.
-- `site.js` reads visible project, timer and theme details. `content.js` attaches the panel.
+- `site.js` reads visible project, timer and theme details. `content.js` attaches the floating panel and hides the Genie launcher if selected. `details.js` checks where a job card can be attached and verifies the displayed order again before tagging.
 - `worker.js` coordinates tabs, local storage and restart handling. `ledger.js` validates timing and imports.
 - `view.js` and `theme.css` are shared by the panel and popup. The four toolbar icons come from the original Companion.
 - The synthetic test fixtures contain no customer data. Do not commit personal backups, live screenshots or real job links.

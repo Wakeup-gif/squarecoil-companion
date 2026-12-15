@@ -89,7 +89,10 @@ try{
   await pane2.locator('.companion').screenshot({path:resolve(evidence,'paused.png')});
   await byButton(pane2,'Resume').click();
   await pane2.getByText('Running',{exact:true}).waitFor();
-  await byButton(pane2.locator('.job').filter({hasText:'900002-D1'}),'Switch').click();
+  await byButton(pane2,'Preview 900002-D1').click();
+  assert.match(await pane2.locator('.context').innerText(),/900001-D1/);
+  await byButton(pane2,'Switch locally').click();
+  await byButton(pane2,'Close preview').click();
   await check(async()=>/900002-D1/.test(await panel.locator('.context').innerText()),'Local switch did not sync.');
   await second.reload();
   await pane2.getByText('Running',{exact:true}).waitFor();
@@ -361,7 +364,9 @@ try{
     },1000);
   });
   await auto.getByText('Following',{exact:true}).waitFor();
-  await auto.getByText(/Today 5h 30m · Week 21h 17m/).waitFor();
+  await auto.locator('.comparison').getByText('5h 30m').waitFor();
+  await auto.locator('.comparison').getByText('21h 17m').waitFor();
+  assert.ok(await auto.locator('.job-tabs').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Job tabs clipped');
   await auto.locator('.companion').screenshot({path:resolve(evidence,'timecard.png')});
   await live.evaluate(()=>document.querySelector('section div span:nth-child(2)').textContent='900014 · Conflict');
   await auto.getByText('Check clock',{exact:true}).waitFor();
