@@ -1,3 +1,4 @@
+import {readCompany} from './company.js';
 import {inspectSite,sampleTheme,visibleClocks} from './site.js';
 import {mount,applyTheme} from './view.js';
 
@@ -42,7 +43,7 @@ new MutationObserver(schedule).observe(document.documentElement,{childList:true,
   attributeFilter:['class','style','data-sc-personal-theme','aria-label','hidden','aria-expanded','aria-busy','aria-hidden']});
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
-  if(message.type==='visible-clocks')reply(visibleClocks(document,orderId));
+  if(message.type==='visible-clocks')reply({...visibleClocks(document,orderId),summary:readCompany(document,location.pathname).summary});
   if(message.type==='refresh-local-view')refresh();
   if(message.type==='refresh-local-context')observe(true);
 });
@@ -51,3 +52,26 @@ window.addEventListener('popstate',schedule);
 setInterval(()=>observe(),5000);
 setInterval(()=>chrome.runtime?.id&&chrome.runtime.sendMessage({type:'heartbeat'}).catch(()=>{}),30000);
 observe();
+
+// This stream is independent of the current project page and design controls.
+let sampling=false,following=true;
+async function sample(){
+  if(sampling||!following||!chrome.runtime?.id)return;
+  sampling=true;
+  try{
+    const {state,id,seconds}=readCompany(document,location.pathname);
+    const result=await chrome.runtime.sendMessage({type:'sample',visible:!document.hidden,signal:{state,id,seconds}});
+    if(result?.following===false)following=false;
+  }catch{/* Without samples the ledger cannot grow. */}
+  finally{sampling=false}
+}
+chrome.storage.onChanged.addListener((changes,area)=>{
+  const delta=changes['companion.next.v1'];
+  if(area!=='local'||!delta)return;
+  const prior=following;
+  following=delta.newValue?.settings?.followClock===true;
+  if(following&&!prior)sample();
+});
+document.addEventListener('visibilitychange',sample);
+setInterval(sample,1600);
+sample();

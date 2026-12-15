@@ -1,7 +1,9 @@
-import {change,cleanJob,empty,origin,stateKey} from './ledger.js';
+import {reconcile} from './company.js';
+import {observeCompany,change,cleanJob,empty,origin,stateKey} from './ledger.js';
 
 const contextKey='companion.contexts.v1';
 const continuity='companion.continuity.v1';
+const samplesKey='companion.samples.v1';
 const heartbeat='companion.seen.v1';
 let queued=Promise.resolve();
 const safeOrigin=value=>{try{return new URL(value).origin===origin}catch{return false}};
@@ -15,6 +17,10 @@ async function state(){
   if(stored===undefined)return empty();
   if(stored?.version!==1||!Array.isArray(stored.sessions)||!stored.jobs||!stored.settings)
     throw Error('Local history is unreadable. Original data was left in place.');
+  if(stored.settings.followClock===undefined){
+    stored.settings.followClock=!stored.active&&!stored.settings.followTabs;
+    await chrome.storage.local.set({[stateKey]:stored});
+  }
   return stored;
 }
 const contexts=async()=>(await chrome.storage.session.get(contextKey))[contextKey]??{};
@@ -28,6 +34,10 @@ async function persist(previous,action,now=Date.now()){
 async function recover(){
   if((await chrome.storage.session.get(continuity))[continuity])return;
   const s=await state();
+  if(s.follow?.last){
+    const held=observeCompany(s,{state:'unknown'});
+    await chrome.storage.local.set({[stateKey]:held});
+  }
   if(s.active?.since!=null){
     const seen=(await chrome.storage.local.get(heartbeat))[heartbeat];
     const cutoff=Number.isSafeInteger(seen)?Math.max(s.active.since,Math.min(seen,Date.now())):s.active.since;
@@ -52,8 +62,26 @@ async function remember(message,tab){
   current[tab.id]=update;
   await chrome.storage.session.set({[contextKey]:current});
   const moved=prior&&update.job&&prior.id!==update.job.id;
-  if((message.activated||moved)&&update.ready&&(await focused())?.id===tab.id)
-    await persist(await state(),{type:'context',job:update.job});
+  if((message.activated||moved)&&update.ready&&(await focused())?.id===tab.id){
+    const s=await state();
+    if(!s.settings.followClock)await persist(s,{type:'context',job:update.job});
+  }
+}
+const samples=async()=>(await chrome.storage.session.get(samplesKey))[samplesKey]??{};
+async function sampleClock(previous,message,tabId){
+  const now=Date.now(),all=await samples(),raw=message.signal??{};
+  let signal={state:['conflict','out','paused'].includes(raw.state)?raw.state:'unknown'};
+  if(raw.state==='running'&&/^\d{6}$/.test(raw.id)&&Number.isSafeInteger(raw.seconds)&&raw.seconds>=0&&raw.seconds<36_000_000)
+    signal={state:'running',id:raw.id,seconds:raw.seconds};
+  const observation={at:now,visible:message.visible===true,signal};
+  all[tabId]=observation;
+  await chrome.storage.session.set({[samplesKey]:all});
+  const selected=reconcile(Object.values(all),now);
+  // An old hidden tab must not restart a job after an explicit clock-out.
+  if(previous.follow?.phase==='out'&&selected.state!=='out'&&
+      !Object.values(all).some(v=>v.visible&&now-v.at<4000&&v.signal.state==='running'))return;
+  let next=observeCompany(previous,selected,now);
+  if(next!==previous)await chrome.storage.local.set({[stateKey]:next});
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id||typeof message?.type!=='string')return false;
@@ -76,6 +104,11 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       return {};
     }
     const previous=await state();
+    if(message.type==='sample'){
+      if(!live||sender.tab?.id==null)throw Error('Missing SquareCoil tab.');
+      if(previous.settings.followClock)await sampleClock(previous,message,sender.tab.id);
+      return {following:previous.settings.followClock===true};
+    }
     if(message.type==='heartbeat'){
       const seen=(await chrome.storage.local.get(heartbeat))[heartbeat]??0;
       if(previous.active?.since!=null&&Date.now()-seen>=20000)await chrome.storage.local.set({[heartbeat]:Date.now()});
@@ -91,12 +124,13 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       if(j&&(!open.has(j.id)||Number(tabId)===active?.id))open.set(j.id,{...j,tabId:Number(tabId)});
     }
     const openJobs=[...open.values()];
-    const response=state=>({state,context,openJobs});
+    const runningOrders=[...new Set(ordered.map(([,c])=>c).filter(c=>c.ready&&c.job?.id.includes('-D')&&/^Pause(?: timer)? · Stop/i.test(c.design)).map(c=>c.job.id))];
+    const response=state=>({state,context,openJobs,runningOrders});
     const jobById=id=>[context.job,...openJobs,...context.jobs,...Object.values(previous.jobs)].find(j=>j&&j.id===id);
     if(message.type==='read')return response(previous);
     if(message.type==='navigate'){
       const job=cleanJob(jobById(message.id));
-      if(!job)throw Error('The job link is unavailable.');
+      if(!job?.url)throw Error('No verified project link is available.');
       const target=open.get(job.id);
       if(target){
         const t=await chrome.tabs.get(target.tabId);
@@ -109,8 +143,8 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       return response(previous);
     }
     if(message.revision!==previous.revision)throw Error('Changed in another tab. Try again.');
-    if(!['start','pause','resume','stop','settings','restore','archive'].includes(message.type))throw Error('Unsupported action.');
-    const action={type:message.type};
+    if(!['start','pause','resume','stop','settings','restore','archive','hold','release'].includes(message.type))throw Error('Unsupported action.');
+    const action={type:message.type,id:message.id};
     if(message.type==='start')action.job=jobById(message.id);
     if(message.type==='settings')action.settings=message.settings;
     if(['restore','archive'].includes(message.type)&&!popup)throw Error('Use the extension popup for recovery.');
@@ -125,6 +159,15 @@ chrome.tabs.onActivated.addListener(({tabId})=>{
 });
 function forget(tabId){
   serial(async()=>{
+    const clocks=await samples();
+    if(Object.hasOwn(clocks,tabId)){
+      delete clocks[tabId];await chrome.storage.session.set({[samplesKey]:clocks});
+      const before=await state();
+      if(before.settings.followClock&&Object.keys(clocks).length===0){
+        const next=observeCompany(before,{state:'unknown'});
+        if(next!==before)await chrome.storage.local.set({[stateKey]:next});
+      }
+    }
     const all=await contexts();
     if(!Object.hasOwn(all,tabId))return;
     delete all[tabId];

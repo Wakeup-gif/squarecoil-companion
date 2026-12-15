@@ -102,3 +102,21 @@ input[type=number] { width:76px; flex:none }
 form button { width:100%; margin:3px 0 8px }
 @media(max-width:370px){.companion{padding:10px}.elapsed{font-size:34px}.sessions small{font-size:10px}.job-name small{max-width:96px}}
 @media(forced-colors:active){input[type=checkbox]{appearance:auto}input[type=checkbox]:before{display:none}}
+.following {color:var(--accent)}
+.following:before {box-shadow:0 0 0 3px var(--soft)}
+.stats>div:first-child strong {font-size:15px;line-height:24px}
+.site-state .mismatch {color:var(--ink);font-weight:650}
+label:has(input:disabled) {opacity:.6}
+.actions:empty {display:none}
+
+.company-state {padding:9px 12px;background:var(--soft)}
+.company-state .mismatch {font-weight:600;line-height:1.4}
+.company-state small:empty {display:none}
+.follow-jobs {max-height:135px}
+.follow-jobs .job-name {overflow:hidden}
+.follow-jobs .job-name small {font-size:11px}
+
+.follow-jobs .job {padding-block:9px}
+.follow-jobs .job-name {display:flex;gap:8px;align-items:baseline}
+.follow-jobs .job-name small {min-width:0}
+.follow-jobs .job-name b {flex:none}

@@ -52,6 +52,11 @@ try{
   await first.goto(base+'/projects/proof');
   const panel=first.locator('#squarecoil-companion-next');
   const byButton=(a,name)=>a.getByRole('button',{name,exact:true});
+  await byButton(panel,'Settings').click();
+  await panel.getByLabel('Follow SquareCoil clock').uncheck();
+  await byButton(panel,'Save settings').click();
+  await panel.getByText('Settings saved.').waitFor();
+  await byButton(panel,'Timer').click();
   await panel.getByText('Inactive',{exact:true}).waitFor();
   assert.equal(await panel.locator('.context b').innerText(),'900001-D1');
   await first.evaluate(()=>{
@@ -278,7 +283,91 @@ try{
   await recovered.getByText('Backup merged.').waitFor();
   await byButton(recovered,'History').click();
   assert.ok(await recovered.locator('.sessions .row').count()>=3);
-  console.log(JSON.stringify({installedChrome:true,localControls:true,crossTab:true,reloadRecovery:true,
+  // Run the real reader and the worker against a controlled company clock.
+  await byButton(recovered,'Settings').click();
+  await recovered.getByLabel('Follow SquareCoil clock').check();
+  await byButton(recovered,'Save settings').click();
+  await recovered.getByText('Settings saved.').waitFor();
+  await ctx.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url());
+    if(url.protocol==='chrome-extension:')return route.continue();
+    if(url.origin===base&&req.method()!=='GET')writes.push(req.method());
+    if(url.origin===base&&allowed.has(url.pathname)&&req.method()==='GET')
+      return route.fulfill({status:200,contentType:'text/html',body:fixture});
+    return route.abort();
+  });
+  const live=await ctx.newPage();
+  live.setDefaultTimeout(9500);
+  await live.goto(base+'/projects/proof');
+  const auto=live.locator('#squarecoil-companion-next');
+  await live.evaluate(()=>{
+    const site=document.createElement('button'); site.id='site-clock';
+    site.innerHTML='<span aria-hidden="true"></span><span class="count">0:36:00</span><span class="project">900011 · Fictional company job</span>';
+    document.querySelector('header').append(site);
+    const order=document.querySelector('section>div:last-child');
+    order.innerHTML='<p>Hours</p><button>Pause</button><button aria-label="Stop timer">1:19:00 · Stop</button>';
+    document.documentElement.className='dark';
+    window.running=true;window.elapsed=2160;
+    setInterval(()=>{
+      if(window.running)window.elapsed++;
+      site.querySelector('.count').textContent=new Date(window.elapsed*1000).toISOString().slice(11,19);
+    },1000);
+    site.onclick=()=>document.documentElement.dataset.workClockAttempts='1';
+  });
+  await auto.getByText('Following',{exact:true}).waitFor();
+  assert.equal(await auto.locator('.context b').innerText(),'900011');
+  await auto.getByText(/still shows a timer. Excluded/).waitFor();
+  await auto.locator('.companion').screenshot({path:resolve(evidence,'following.png')});
+  await live.evaluate(()=>document.querySelector('main').insertAdjacentHTML('beforeend','<h3>Unrelated page content</h3>'));
+  await byButton(auto,'Pause locally').click();
+  await auto.getByText('Paused',{exact:true}).waitFor();
+  const pausedAt=await auto.locator('.elapsed').innerText();
+  await live.waitForTimeout(3400);
+  assert.equal(await auto.locator('.elapsed').innerText(),pausedAt);
+  await byButton(auto,'Resume locally').click();
+  await auto.getByText('Following',{exact:true}).waitFor();
+  await live.evaluate(()=>{
+    window.elapsed=0;
+    document.querySelector('#site-clock .project').textContent='900012 · Second company job';
+  });
+  await auto.getByText('900012',{exact:true}).first().waitFor();
+  assert.equal(await auto.locator('.context b').innerText(),'900012');
+  await auto.getByText('Following',{exact:true}).waitFor();
+  const oldJob=auto.locator('.job').filter({hasText:'900011'}).locator('.time');
+  const saved=await oldJob.innerText();
+  await live.waitForTimeout(2100);
+  assert.equal(await oldJob.innerText(),saved);
+  await live.evaluate(()=>window.running=false);
+  await auto.getByText('Paused',{exact:true}).waitFor();
+  await live.evaluate(()=>window.running=true);
+  await auto.getByText('Following',{exact:true}).waitFor();
+  await live.evaluate(()=>{
+    document.querySelector('#site-clock').innerHTML='Clock in';
+  });
+  await auto.getByText('Clocked out',{exact:true}).waitFor();
+  const stopped=await auto.locator('.elapsed').innerText();
+  await live.waitForTimeout(2500);
+  assert.equal(await auto.locator('.elapsed').innerText(),stopped);
+  await auto.locator('.companion').screenshot({path:resolve(evidence,'clocked-out.png')});
+  assert.equal(await live.locator('html').getAttribute('data-work-clock-attempts'),null);
+  await live.goto(base+'/timecards');
+  await live.evaluate(()=>{
+    document.querySelector('main').innerHTML='<h1>My Time</h1><section><p>My time</p><div><span>Running</span><span>900013 · Third job</span><span><span id="shift">0:44:00</span></span></div><div><button>Switch job</button><button>Clock out</button></div></section><div><p>TODAY</p><div>5h 30m</div></div><div><p>THIS WEEK</p><div>21h 17m</div></div>';
+    const site=document.createElement('button');site.innerHTML='<span aria-hidden="true"></span><span id="nav-time">0:44:00</span><span>900013 · Third job</span>';
+    document.querySelector('header').append(site);
+    let seconds=2640;setInterval(()=>{
+      const value=new Date(++seconds*1000).toISOString().slice(11,19);
+      document.querySelector('#nav-time').textContent=document.querySelector('#shift').textContent=value;
+    },1000);
+  });
+  await auto.getByText('Following',{exact:true}).waitFor();
+  await auto.getByText(/Today 5h 30m · Week 21h 17m/).waitFor();
+  await auto.locator('.companion').screenshot({path:resolve(evidence,'timecard.png')});
+  await live.evaluate(()=>document.querySelector('section div span:nth-child(2)').textContent='900014 · Conflict');
+  await auto.getByText('Check clock',{exact:true}).waitFor();
+  assert.equal(await live.locator('html').getAttribute('data-work-clock-attempts'),null);
+  assert.deepEqual(writes,[]);
+  console.log(JSON.stringify({companyFollow:true,orphanDesign:true,clockOut:true,companySwitch:true,localHold:true,conflict:true,installedChrome:true,localControls:true,crossTab:true,reloadRecovery:true,
     nativeTheme:true,actualColorEditor:!!editorPath,settingsPersistence:true,backupRoundTrip:true,
     companyWriteAttempts:writes.length,previews:true,restartRecovery:true,archiveVerified:true,threshold:true,ambiguousOrder:true,followTabs:true}));
 }finally{await ctx.close()}

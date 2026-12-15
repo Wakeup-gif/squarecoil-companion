@@ -1,6 +1,7 @@
+import {followSample,fresh} from './company.js';
 export const origin='https://app.squarecoil.com';
 export const stateKey='companion.next.v1';
-export const defaultSettings={followTabs:false,warnMinutes:120,pinPanel:true};
+export const defaultSettings={followClock:true,followTabs:false,warnMinutes:120,pinPanel:true};
 const limit=10000;
 const id=/^\d{4,12}(?:-(?:D|WO)\d{1,8})?$/;
 export const empty=()=>({version:1,revision:0,active:null,jobs:{},sessions:[],settings:{...defaultSettings}});
@@ -23,6 +24,8 @@ export function siteUrl(value){
 export function cleanJob(job){
   const key=typeof job?.id==='string'?job.id.toUpperCase():'';
   const url=siteUrl(job?.url);
+  if(job?.source==='company'&&/^\d{6}$/.test(key)&&job.url===null)
+    return {id:key,label:'Company project',source:'company',url:null};
   if(!id.test(key)||!url)return null;
   return {id:key,label:(typeof job.label==='string'?job.label.trim().slice(0,160):'')||key,url};
 }
@@ -30,7 +33,8 @@ export function cleanJob(job){
 export function cleanSettings(settings){
   const warn=Number(settings?.warnMinutes);
   return {
-    followTabs:settings?.followTabs===true,
+    followClock:settings?.followClock===true,
+    followTabs:settings?.followClock!==true&&settings?.followTabs===true,
     warnMinutes:Number.isInteger(warn)&&warn>=0&&warn<=1440?warn:defaultSettings.warnMinutes,
     pinPanel:settings?.pinPanel!==false,
   };
@@ -53,7 +57,21 @@ export function change(previous,action,now=Date.now()){
   const state=structuredClone(previous);
   const before=JSON.stringify(state);
   const job=cleanJob(action.job);
+  if(state.settings.followClock&&['context','start','resume','pause','stop'].includes(action.type))
+    throw Error('Use the local pause control or turn off company following first.');
   switch(action.type){
+    case 'hold':
+    case 'release': {
+      const f=state.follow;
+      if(!state.settings.followClock||!fresh(f,now)||!['running','manual'].includes(f.phase)||
+          f.jobId!==action.id)throw Error('Wait for a matching active company clock.');
+      f.manual=action.type==='hold';
+      f.phase=f.manual?'manual':'checking';
+      f.join=false;
+      // Never credit the interval across a pause or release.
+      if(!f.manual){delete f.last;delete f.seconds}
+      break;
+    }
     case 'context':
       if(job&&state.jobs[job.id]&&JSON.stringify(state.jobs[job.id])!==JSON.stringify(job))state.jobs[job.id]=job;
       if(!job||!state.settings.followTabs||state.active?.since==null||state.active.jobId===job.id)break;
@@ -86,15 +104,21 @@ export function change(previous,action,now=Date.now()){
       state.active=null;
       break;
     case 'archive':
-      if(state.active)throw Error('Stop local timing before archiving.');
+      if(state.active||state.settings.followClock)throw Error('Stop local timing and switch to manual mode before archiving.');
       if(!state.sessions.length||action.count!==state.sessions.length)throw Error('Save a current backup before archiving.');
       state.sessions=[];
       break;
-    case 'settings':
-      state.settings=cleanSettings(action.settings);
+    case 'settings': {
+      const settings=cleanSettings(action.settings);
+      if(!!state.settings.followClock!==settings.followClock){
+        if(state.active)throw Error('Stop the manual timer before changing modes.');
+        delete state.follow;
+      }
+      state.settings=settings;
       break;
+    }
     case 'restore': {
-      if(state.active)throw Error('Stop the local timer before restoring history.');
+      if(state.active||state.settings.followClock&&state.follow?.jobId)throw Error('Stop the local timer and use manual mode before restoring history.');
       const backup=validateBackup(action.backup,now);
       state.jobs={...backup.jobs,...state.jobs};
       const unique=new Map([...state.sessions,...backup.sessions].map(s=>[s.jobId+':'+s.start+':'+s.end,s]));
@@ -103,6 +127,7 @@ export function change(previous,action,now=Date.now()){
       if(sessions.some((s,i)=>i>0&&s.start<sessions[i-1].end))throw Error('The backup overlaps local history.');
       state.sessions=sessions;
       state.settings=backup.settings;
+      delete state.follow;
       break;
     }
     default: throw Error('Unsupported local timer action.');
@@ -220,4 +245,31 @@ export function importCsv(text,known,settings,now=Date.now()){
   }
   if(!sessions.length)throw Error('No matched sessions. Open the matching projects and check the CSV dates.');
   return {backup:{version:1,jobs,sessions,settings},skipped};
+}
+
+// The automatic ledger is closed at the most recent confirmed tick, even
+// during a running shift. It can never accrue overnight or between samples.
+export function observeCompany(previous,signal,now=Date.now()){
+  if(!previous.settings.followClock||previous.active)return previous;
+  const old=previous.follow;
+  const {follow,interval,extend}=followSample(old,signal,now);
+  const s={...previous,follow};
+  if(follow.jobId&&!s.jobs[follow.jobId]){
+    const id=follow.jobId;
+    if(Object.keys(s.jobs).length>=limit)return previous;
+    s.jobs={...s.jobs,[id]:{id,label:'Company project',source:'company',url:null}};
+  }
+  if(interval){
+    const tail=previous.sessions.at(-1);
+    interval.start=Math.max(interval.start,tail?.end??0);
+    if(interval.start<interval.end){
+      if(extend&&tail?.jobId===interval.jobId&&tail.end===interval.start)
+        s.sessions=[...s.sessions.slice(0,-1),{...tail,end:interval.end}];
+      else if(s.sessions.length<limit)s.sessions=[...s.sessions,interval];
+      else{follow.phase='full';follow.join=false}
+    }
+  }
+  if(JSON.stringify(old)===JSON.stringify(follow))return previous;
+  if(old?.phase!==follow.phase||old?.jobId!==follow.jobId)s.revision++;
+  return s;
 }

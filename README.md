@@ -2,9 +2,9 @@
 
 Chrome and Edge Manifest V3 companion extension for the SquareCoil workspace.
 
-## Redesigned SquareCoil · Companion 1.1
+## Redesigned SquareCoil · Companion 1.2
 
-Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). This branch adds a local timer. The company timecard and design timer remain under SquareCoil’s control.
+Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). Companion observes the visible company project clock and pauses local tracking on switches, lost signals or clock-out. An unrelated design timer cannot keep local time running. The company timecard and design timer remain under SquareCoil’s control.
 
 ## Earlier release
 
