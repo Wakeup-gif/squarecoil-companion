@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" class="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>SquareCoil synthetic timer lab</title>
+<style>
+:root{color-scheme:light;--background:#e6ebf2;--card:#fff;--foreground:#171e2d;--muted-foreground:#535f73;--border:#99a5b7;--primary:#304fb0;--primary-foreground:#fff}
+:root.dark{color-scheme:dark;--background:#101217;--card:#242933;--foreground:#f5f7fb;--muted-foreground:#b3bdcd;--border:#535e70;--primary:#b1caff;--primary-foreground:#142136}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px system-ui}
+header{min-height:56px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:18px}
+main{max-width:920px;margin:38px auto;padding:24px;background:var(--card);border:1px solid var(--border);border-radius:15px}
+button{font:inherit} a{color:var(--primary)} li{margin:12px 0}
+</style>
+<header class="bg-sidebar"><strong>SquareCoil</strong><a href="/design">Design Requests</a><a href="/timecards">My Time</a><button id="theme">Native theme</button></header>
+<main></main>
+<script>
+const path=location.pathname;
+const project=path.endsWith('/revision')?'900002-D1':'900001-D1';
+const main=document.querySelector('main');
+main.innerHTML=path==='/timecards'
+ ? '<h1>My Time</h1><section aria-label="Today"><button>Switch job</button><button>Clock out</button></section>'
+ : path.startsWith('/projects/')
+ ? '<p>DESIGN ORDERS</p><h1>'+project+' · Synthetic proof</h1><section><h2>Hours</h2><button>Start timer</button><h2>Status History</h2><p>Review ready</p></section><a href="/projects/revision">900002-D1</a>'
+ : '<h1>Design Requests</h1><ul><li><a href="/projects/proof">900001-D1</a></li><li><a href="/projects/revision">900002-D1</a></li></ul>';
+let attempted=0;
+main.addEventListener('click',event=>{if(event.target.tagName==='BUTTON')document.documentElement.dataset.workClockAttempts=String(++attempted)});
+document.querySelector('#theme').addEventListener('click',()=>{document.documentElement.classList.toggle('dark');document.documentElement.classList.toggle('light')});
+</script>
+</html>

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "SquareCoil Companion",
+  "version": "1.0.0",
+  "description": "Local job timing for the redesigned SquareCoil workspace.",
+  "permissions": ["storage"],
+  "background": {"service_worker":"worker.js","type":"module"},
+  "action": {"default_popup":"popup.html"},
+  "content_scripts": [{"matches":["https://app.squarecoil.com/*"],"js":["bootstrap.js"],"run_at":"document_idle"}],
+  "web_accessible_resources": [{"resources":["content.js","view.js","ledger.js","site.js","theme.css"],"matches":["https://app.squarecoil.com/*"]}],
+  "content_security_policy": {"extension_pages":"script-src 'self'; object-src 'none'; connect-src 'none'"}
+}
