@@ -204,7 +204,7 @@ nav svg{width:14px;height:14px}
 .companion .actual-job{font-size:11px}
 .follow-again{padding:4px 9px;font-size:12px}
 .job-tabs{position:relative;display:flex;gap:4px;flex:none;min-width:0;overflow-x:auto;padding:2px 2px 0;scrollbar-width:thin}
-button.job-tab{flex:1 0 0;display:grid;justify-content:start;text-align:left;gap:1px;background:var(--field);border-radius:10px 10px 5px 5px;border:0;padding:8px 11px;min-width:max-content;line-height:1.34;font-size:13px;letter-spacing:-.2px}
+button.job-tab{width:100%;display:grid;justify-content:start;text-align:left;gap:1px;background:var(--field);border-radius:10px 10px 5px 5px;border:0;padding:8px 26px 8px 9px;min-width:max-content;line-height:1.34;font-size:13px;letter-spacing:-.2px}
 .job-tab>span{display:flex;align-items:center;gap:5px;font-weight:650}
 .job-tab svg{width:12px;height:12px;color:var(--muted)}
 .job-tab small{font-size:11.5px;font-weight:490}
@@ -284,4 +284,78 @@ button.job-tab{flex:1 0 0;display:grid;justify-content:start;text-align:left;gap
  .edit-modes button,.adjust button,.edit-actions button{font-size:12px;padding-inline:4px}
  .edit-head{gap:5px}
  .edit-head b{font-size:14px}
+}
+
+.strip {display:flex;align-items:center;gap:6px;min-width:0;flex:none}
+.strip .job-tabs {flex:1;min-width:0;align-items:stretch}
+.tab-slot {flex:1 0 auto;position:relative;min-width:max-content;user-select:none}
+.tab-slot .job-tab{touch-action:none;cursor:grab;min-height:50px}
+.tab-slot .job-tab:active{cursor:grabbing;transform:none}
+.tab-slot .job-tab[aria-pressed=true]{background:var(--soft)}
+.tab-slot .job-tab:hover{background:var(--raise)}
+.tab-slot .job-tab span,.tab-slot .job-tab small{pointer-events:none}
+.tab-slot button.tab-x {position:absolute;top:4px;right:3px;width:22px;height:22px;min-height:22px;display:grid;place-items:center;padding:3px;border:0;border-radius:6px}
+.tab-slot .tab-x svg{width:14px;height:14px}
+.tab-slot .tab-x:hover,.tab-slot .tab-x:focus-visible,.add-tab:hover{background:var(--surface);color:var(--ink)}
+.strip .add-tab{flex:none;width:27px;height:30px;min-height:28px}
+.add-tab svg{width:18px;height:18px}
+.tab-slot[data-drop=before]{box-shadow:inset 3px 0 var(--accent)}
+.tab-slot[data-drop=after]{box-shadow:inset -3px 0 var(--accent)}
+.tab-slot.moving{opacity:.42}
+.drag-label{position:fixed;pointer-events:none;z-index:2147483646;font-size:13px;font-weight:620;padding:8px 13px;border-radius:10px;color:var(--ink);background:var(--raise);box-shadow:0 4px 16px #0003,0 0 0 1px var(--accent)}
+.drag-label.dismiss{background:var(--accent);color:var(--on)}
+.tab-picker{display:grid;gap:12px;min-height:0;padding:3px}
+.tab-picker input{background:var(--field);min-height:37px;width:100%}
+.picker-results{max-height:min(310px,45vh);overflow:auto;scrollbar-width:thin}
+.picker-results h3{margin:12px 0 4px}
+.picker-results h3:first-child{margin-top:0}
+.picker-job{display:flex;gap:10px;background:none;justify-content:start;min-height:36px;border:0;width:100%;padding-inline:7px}
+.picker-job:hover{background:var(--soft)}
+.picker-job span{color:var(--muted);text-overflow:ellipsis;overflow:hidden;font-weight:450;font-size:12px}
+.picker-job svg{margin-left:auto;width:15px;height:15px;color:var(--accent)}
+.no-tabs{padding:6px 10px}
+@media(max-width:640px){
+  .mini header{flex-wrap:wrap}
+  .mini .dock-actions{margin-left:auto}
+  .mini .dock-name{min-width:54px}
+}
+
+.website-settings{padding:13px 15px;border-radius:14px;background:var(--field);display:grid;gap:8px}
+.website-settings .edit-head small{margin-left:auto;font-size:11px}
+.website-settings .edit-head svg{color:var(--accent)}
+.website-settings label{min-height:29px;justify-content:space-between;cursor:pointer}
+.website-settings .presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.presets button{display:grid;grid-template-columns:100%;gap:4px;font-size:12px;background:var(--surface);border:1px solid var(--stroke);padding:6px}
+.presets i{height:15px;border-radius:4px;box-shadow:0 0 0 1px var(--rule)}
+.presets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.swatches{display:grid;gap:6px;padding:8px 0;border-block:1px solid var(--rule)}
+.color-entry{display:flex;align-items:center;gap:6px}
+.color-entry span{margin-right:auto}
+.color-entry input{background:var(--surface);border-radius:7px}
+.color-entry input[type=color]{cursor:pointer;width:38px;height:29px;padding:1px 4px}
+.color-entry input[type=text]{width:82px;padding:5px 7px;font:12px ui-monospace,monospace}
+.color-entry input[aria-invalid=true]{outline:2px solid currentColor}
+.site-colors{background:var(--surface);font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+ .companion.surface-ready:not(.still),.companion:not(.still) .website-settings,.companion:not(.still) .hero,.companion:not(.still) .job-tab{transition:background-color .21s ease,color .19s ease,box-shadow .2s ease}
+ .companion:not(.still) input[type=checkbox]:before{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+ .companion:not(.still) input[type=checkbox]{transition:background-color .19s ease}
+
+ .companion:not(.still) .job-tab{transition:background-color .16s ease,box-shadow .2s ease,color .16s ease}
+ .companion:not(.still) button svg{transition:transform .15s ease}
+ .companion:not(.still) button.icon:hover svg{transform:scale(1.09)}
+
+}
+.companion.still *{transition:none!important;animation:none!important}
+
+.strip .color-tools{width:30px;flex:none;min-height:30px;padding:5px;border-radius:9px;color:var(--accent);background:var(--soft)}
+.strip .color-tools:hover{background:var(--raise)}
+.color-tools svg{width:18px;height:18px;stroke-width:1.85}
+.companion .page,.companion .picker-results,.companion .job-tabs{overscroll-behavior:contain}
+
+.color-drawer{display:grid;grid-template-rows:0fr;opacity:0;align-self:start}
+.color-drawer>div{min-height:0;overflow:clip}
+.color-drawer.open{grid-template-rows:1fr;opacity:1}
+@media(prefers-reduced-motion:no-preference){
+ .companion:not(.still) .color-drawer{transition:grid-template-rows .235s cubic-bezier(.2,.8,.2,1),opacity .17s ease}
 }

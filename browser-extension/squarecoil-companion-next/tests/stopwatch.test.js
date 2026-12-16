@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {applyLookPatch,cleanLook,defaults} from '../look.js';
 import assert from 'node:assert/strict';
 import {empty,change,observeCompany,summary,timerValue,parseTimer,csvOf,backupOf} from '../ledger.js';
 
@@ -84,4 +85,52 @@ test('an edited project freezes on a switch and resumes only matching increments
   const back=tick(tick(b,10),12);
   assert.equal(value(back,12),19000);
   assert.equal(value(back,12,other.id),3000);
+});
+
+const tab=(s,action,target,visible,to)=>change(s,{type:'tab-'+action,id:target.id,job:target,visible,to},at+2300);
+const restore=backup=>change(empty(),{type:'restore',backup},at+5000);
+
+test('closing the active pin hides only its tab and leaves the confirmed interval intact',()=>{
+  const pinned=change(start(),{type:'pin',id,job},at+2100);
+  const closed=tab(pinned,'close',job,[job,other]);
+  assert.deepEqual(closed.closedTabs,[id]);
+  assert.deepEqual(closed.tabOrder,[other.id]);
+  assert.deepEqual(closed.pins,[]);
+  assert.equal(value(tick(closed,4),4),4000);
+  const open=tab(closed,'open',job,[other]);
+  assert.deepEqual(open.closedTabs,[]);
+  assert.deepEqual(open.tabOrder,[other.id,id]);
+  assert.deepEqual(tab(open,'move',job,[other,job],0).tabOrder,[id,other.id]);
+  assert.throws(()=>tab(open,'move',job,[other,job],2));
+  assert.throws(()=>tab(open,'close',job,[job,job]));
+});
+test('tab backups reject unknown or contradictory references and retain local dismissals on merge',()=>{
+  const closed=tab(empty(),'close',job,[job,other]);
+  const copy=backupOf(closed,at+3000);
+  assert.deepEqual(restore(copy).closedTabs,[id]);
+  assert.deepEqual(restore(copy).tabOrder,[other.id]);
+  assert.throws(()=>restore({...copy,closedTabs:[other.id]}));
+  assert.throws(()=>restore({...copy,tabOrder:[order.id]}));
+  assert.throws(()=>restore({...copy,pins:[id]}));
+  const prior=change(empty(),{type:'pin',id,job},at+2500);
+  const merged=change(closed,{type:'restore',backup:backupOf(prior,at+3000)},at+4000);
+  assert.deepEqual(restore(backupOf(merged,at+4500)).closedTabs,[id]);
+});
+test('appearance accepts only known switches and six-digit colors',()=>{
+  assert.deepEqual(cleanLook({}),defaults);
+  assert.equal(applyLookPatch(null,{text:'#aAbBcC'}).text,'#AABBCC');
+  for(const patch of [null,[],{theme:'none'},{accent:'#123'},{app:'red!important'},{refresh:1},{motion:'false'}])
+    assert.throws(()=>applyLookPatch({},patch));
+  assert.deepEqual(cleanLook({outlines:'false',surface:'invalid',extra:3}),defaults);
+});
+test('appearance round trip is independent of tracking and compatible with older backups',()=>{
+  const appearance=applyLookPatch(null,{app:'#0E1717',refresh:true,enabled:true,motion:false,outlines:false});
+  const original=start();
+  const backup=backupOf({...original,appearance},at+3000);
+  const copy=restore(backup);
+  assert.deepEqual(copy.appearance,appearance);
+  assert.deepEqual(copy.sessions,original.sessions);
+  assert.equal(copy.settings.followClock,true);
+  delete backup.appearance;
+  assert.deepEqual(cleanLook(restore(backup).appearance),defaults);
 });

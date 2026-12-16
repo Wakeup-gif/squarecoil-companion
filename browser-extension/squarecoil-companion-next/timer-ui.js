@@ -30,6 +30,8 @@ export function icon(name){
     History:'M3 12a9 9 0 1 0 2.5-6L3 9m0-6v6h6M12 7v5l3 2',
     Settings:'M3 6h6m4 0h8M9 4h4v4H9zM3 17h11m4 0h3M14 15h4v4h-4z',
 
+    palette:'M12 3a9 9 0 1 0 0 18c1 0 1.6-.8 1.1-1.8-1-2-.3-3.2 2-3.2H17a4.5 4.5 0 0 0 4-4.7C21 6.8 17.2 3 12 3z M7.5 10h.1M11 7.5h.1M15 8h.1M17.2 11.3h.1',
+    plus:'M12 5v14M5 12h14',back:'M10 6l-6 6 6 6M4 12h16',
     edit:'M14 5l5 5 M4 20l5-1L21 7l-5-5L4 14z',
     restart:'M3 11a9 9 0 1 1 2.5 8M3 5v6h6M12 7v5l3 2',
     fold:'M5 12h14',restore:'M4 5h16v14H4zM4 10h16',
@@ -48,6 +50,113 @@ function glyph(key,title,fn,cls='icon'){
 
 export {el,button,glyph,fmt,short,describe,write};
 
+// Use pointer capture inside Companion. No native drag payload can reach
+// SquareCoil file drop zones and the page never receives synthetic clicks.
+function attachDrag(tab,list,slots,id,move,close){
+  let grab=null,ghost=null,block=false,over=null;
+  const done=()=>{
+    if(over)over.removeAttribute('data-drop');
+    ghost?.remove();ghost=null;over=null;
+    tab.parentElement?.classList.remove('moving');
+    list.removeAttribute('data-grab');
+    const pointer=grab?.pointer;
+    grab=null;
+    if(pointer!=null&&tab.hasPointerCapture(pointer))tab.releasePointerCapture(pointer);
+  };
+  const cancel=()=>{if(grab){block=true;done()}};
+  tab.addEventListener('pointerdown',e=>{
+    if(!e.isTrusted||e.button!==0||!e.isPrimary)return;
+    block=false;
+    grab={pointer:e.pointerId,x:e.clientX,y:e.clientY};
+    tab.setPointerCapture(e.pointerId);
+    list.dataset.grab=id;
+  });
+  tab.addEventListener('pointermove',e=>{
+    if(!grab||grab.pointer!==e.pointerId)return;
+    const x=e.clientX,y=e.clientY;
+    if(!ghost&&Math.hypot(x-grab.x,y-grab.y)<6)return;
+    if(!ghost){
+      block=true;
+      ghost=el('div',undefined,'drag-label');
+      list.closest('.companion').append(ghost);
+      tab.parentElement.classList.add('moving');
+    }
+    const box=list.getBoundingClientRect();
+    const away=x<box.left-28||x>box.right+28||y<box.top-30||y>box.bottom+30;
+    if(over)over.removeAttribute('data-drop');
+    grab.close=away;
+    ghost.classList.toggle('dismiss',away);
+    write(ghost,away?'Release to close '+id:'Move '+id);
+    ghost.style.left=Math.max(5,Math.min(innerWidth-ghost.offsetWidth-5,x+12))+'px';
+    ghost.style.top=Math.max(5,Math.min(innerHeight-ghost.offsetHeight-5,y-45))+'px';
+    if(away)return;
+    if(x<box.left+24)list.scrollLeft-=14;
+    if(x>box.right-24)list.scrollLeft+=14;
+    const home=slots.indexOf(tab.parentElement);
+    let dest=0;
+    for(const slot of slots){
+      if(slot===tab.parentElement)continue;
+      const r=slot.getBoundingClientRect();
+      if(x>r.left+r.width/2)dest++;
+    }
+    grab.to=dest;
+    over=slots[dest];
+    if(home!==dest)over.dataset.drop=dest<home?'before':'after';
+  });
+  tab.addEventListener('pointerup',e=>{
+    if(!grab||grab.pointer!==e.pointerId)return;
+    const action=grab,dragging=!!ghost;
+    done();
+    if(!dragging)return;
+    e.preventDefault();e.stopPropagation();
+    if(action.close)close();
+    else if(action.to!==slots.indexOf(tab.parentElement))move(action.to);
+  });
+  tab.addEventListener('pointercancel',cancel);
+  tab.addEventListener('lostpointercapture',cancel);
+  tab.addEventListener('keydown',e=>{if(e.key==='Escape'&&grab){cancel();e.stopPropagation()}});
+  tab.addEventListener('click',e=>{
+    if(block&&e.detail){block=false;e.preventDefault();e.stopImmediatePropagation()}
+  },true);
+}
+
+export function picker(tabs,closed,open,cancel){
+  const box=el('div',undefined,'tab-picker');
+  const head=el('div',undefined,'edit-head');
+  head.append(icon('jobs'),el('b','Add a job tab'),glyph('close','Close job picker',cancel));
+  const field=el('input');
+  field.type='search';field.placeholder='Search jobs and closed tabs';field.setAttribute('aria-label','Search job tabs');
+  const results=el('div',undefined,'picker-results');
+  const update=()=>{
+    const q=field.value.trim().toLowerCase();results.replaceChildren();
+    const unseen=[...tabs.jobs.keys()].filter(k=>!tabs.ids.includes(k)&&!closed.includes(k));
+    const groups=[['Recently closed',closed],['Other jobs',unseen],['Open tabs',tabs.ids]];
+    for(const [title,keys] of groups){
+      let total=0;
+      for(const k of keys){
+        const job=tabs.jobs.get(k);
+        if(!job||!(k+' '+job.label).toLowerCase().includes(q))continue;
+        if(!total++)results.append(el('h3',title));
+        const exists=tabs.ids.includes(k);
+        const row=button('',()=>open(k,exists),'picker-job');
+        row.setAttribute('aria-label',(exists?'Show tab ':'Open tab ')+k);
+        row.append(el('b',k),el('span',describe(job)),icon(exists?'right':'plus'));
+        results.append(row);
+        if(total>=30)break;
+      }
+    }
+    if(!results.childElementCount)results.append(el('p','No matching jobs. Open a job in SquareCoil to add it.','hint'));
+  };
+  field.addEventListener('input',update);
+  field.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();results.querySelector('button')?.focus()}
+  });
+  box.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cancel()}});
+  box.append(head,field,results);update();
+  queueMicrotask(()=>field.focus({preventScroll:true}));
+  return box;
+}
+
 export function jobTabs(data,selected,choose,send){
   const {state:s,openJobs,context:c}=data;
   const active=s.settings.followClock?s.follow?.jobId:s.active?.jobId;
@@ -55,8 +164,12 @@ export function jobTabs(data,selected,choose,send){
   for(const j of [c?.job,...openJobs,...c?.jobs??[],...Object.values(s.jobs)]){
     if(j&&!jobs.has(j.id))jobs.set(j.id,j);
   }
-  const ids=[...new Set([active,...pins,c?.job?.id,...openJobs.map(j=>j.id),
-    ...s.sessions.slice(-20).reverse().map(v=>v.orderId??v.jobId)])].filter(k=>jobs.has(k)).slice(0,5);
+  const closed=new Set(s.closedTabs??[]);
+  const initial=[active,...pins,c?.job?.id,...openJobs.map(j=>j.id),
+    ...s.sessions.slice(-20).reverse().map(v=>v.orderId??v.jobId)];
+  const candidates=s.tabOrder?[...s.tabOrder,active,...pins,c?.job?.id]:initial;
+  const ids=[...new Set(candidates)].filter(k=>jobs.has(k)&&!closed.has(k)).slice(0,s.tabOrder?undefined:5);
+  const slots=[];
   const list=el('div',undefined,'job-tabs');
   list.setAttribute('role','group');list.setAttribute('aria-label','Job tabs');
   const clocks=new Map();
@@ -73,15 +186,34 @@ export function jobTabs(data,selected,choose,send){
     if(pins.includes(id))name.append(icon('pin'));
     const time=el('small','');
     clocks.set(id,time);tab.append(name,time);
+    const slot=el('div',undefined,'tab-slot');
+    const close=()=>send('tab-close',{id,ids});
+    const move=to=>send('tab-move',{id,ids,to});
+    const x=glyph('close','Close tab '+id,close,'icon tab-x');
+    x.title='Close '+id+' · Timing continues';
+    slots.push(slot);
+    attachDrag(tab,list,slots,id,move,close);
     tab.addEventListener('keydown',e=>{
+      if(e.key==='Delete'){e.preventDefault();close();return}
+      if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();
+        const p=ids.indexOf(id)+(e.key==='ArrowLeft'?-1:1);
+        if(p>=0&&p<ids.length)move(p);
+        return;
+      }
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
       e.preventDefault();
       const target=e.key==='Home'?0:e.key==='End'?ids.length-1:(ids.indexOf(id)+(e.key==='ArrowLeft'?-1:1)+ids.length)%ids.length;
-      list.children[target].focus();
+      slots[target].querySelector('.job-tab').focus();
     });
-    list.append(tab);
+    slot.append(tab,x);
+    list.append(slot);
   }
-  list.hidden=!ids.length;
+  if(!ids.length)list.append(el('small','No open tabs','no-tabs'));
+  list.addEventListener('wheel',e=>{
+    if(!e.deltaY||e.ctrlKey||list.scrollWidth<=list.clientWidth)return;
+    list.scrollLeft+=e.deltaY;e.preventDefault();e.stopPropagation();
+  },{passive:false});
   const tools=el('div',undefined,'tab-tools');
   tools.hidden=!selected;
   if(selected){
@@ -95,9 +227,9 @@ export function jobTabs(data,selected,choose,send){
       tools.append(earlier,later);
     }
     if(j.url)tools.append(glyph('open','Go to '+j.id,act('navigate')));
-    tools.append(glyph('close','Close preview',()=>choose('')));
+    tools.append(glyph('back','Close preview',()=>choose('')));
   }
-  return {list,tools,selected,shown,job:jobs.get(shown),active,jobs,update(totals){
+  return {list,tools,ids,selected,shown,job:jobs.get(shown),active,jobs,update(totals){
     for(const [id,n] of clocks){
       const ms=timerValue(s,id,Date.now(),totals);
       write(n,fmt(ms));

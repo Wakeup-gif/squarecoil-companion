@@ -237,7 +237,9 @@ try{
   await by(dock,'Manual').click();
   await field.fill('01:15:00');
   await by(dock,'Run manually').click();
-  await dock.getByText('Running',{exact:true}).waitFor();
+  await dock.getByText('Running',{exact:true}).waitFor().catch(async e=>{
+    console.log('After manual save',await dock.locator('.companion').innerText(),failures);throw e;
+  });
   await check(async()=>await clock.innerText()>'01:15:00','Manual did not advance after adjustment');
   await shot(dock.locator('.mini'),'manual');
   const popup=await ctx.newPage();
@@ -274,6 +276,75 @@ try{
   assert.equal(await by(card,'Edit local timer for 900021-D2').innerText(),await by(dock,'Edit local timer for 900021-D2').innerText());
   await by(dock,'Follow SquareCoil again').click();
   await dock.getByText('Following',{exact:true}).waitFor();
+  await live.evaluate(()=>{
+    window.dragAttempts=0;
+    for(const type of ['dragstart','drop'])document.addEventListener(type,()=>window.dragAttempts++,true);
+  });
+  // Exercise real pointer movement rather than page-dispatched events.
+  const drag=async(from,to,cancel=false)=>{
+    // Resolve the actual final drop coordinates after any previous slide.
+    await dock.locator('.companion').evaluate(n=>Promise.allSettled(
+      n.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished)));
+    const a=await by(dock,'Preview '+from).boundingBox();
+    const x=a.x+a.width/2,y=a.y+a.height/2;
+    const b=to?await by(dock,'Preview '+to).boundingBox():null;
+    await live.mouse.move(x,y);
+    await live.mouse.down();
+    await live.mouse.move(b?b.x+b.width*.25:x,b?b.y+15:y-180,{steps:12});
+    await dock.locator('.drag-label').waitFor();
+    if(to){
+      assert.match(await dock.locator('.drag-label').innerText(),new RegExp('Move '+from));
+      // A site clock tick during the drag must not replace the captured tab.
+      await live.waitForTimeout(1150);
+      assert.ok(await dock.locator('.job-tabs[data-grab]').isVisible());
+    }
+    if(!to){
+      assert.match(await dock.locator('.drag-label').innerText(),/Release to close/);
+      await live.screenshot({path:resolve(evidence,'drag.png'),clip:{x:875,y:585,width:625,height:415}});
+    }
+    if(cancel)await live.keyboard.press('Escape');
+    await live.mouse.up();
+  };
+  await drag('900021-D2','900021');
+  await check(async()=>(await ids())[0]==='900021-D2','Drag reorder failed');
+  await drag('900021-D2',null,true);
+  assert.ok((await ids()).includes('900021-D2'));
+  await drag('900021-D2',null);
+  await check(async()=>!(await ids()).includes('900021-D2'),'Drag off did not close');
+  await by(dock,'Close tab 900022').click();
+  await check(async()=>!(await ids()).includes('900022'),'Close did not persist');
+  await by(dock,'Close tab 900021').click();
+  await dock.getByText('No open tabs').waitFor();
+  await dock.getByText('Following',{exact:true}).waitFor();
+  assert.equal(await live.evaluate(()=>window.dragAttempts),0);
+  assert.equal(await live.evaluate(()=>window.attempts),0);
+  await live.reload();
+  await dock.getByText('No open tabs').waitFor();
+  await dock.getByText('Following',{exact:true}).waitFor();
+  await by(dock,'Add job tab').click();
+  await by(dock,'Open tab 900021').waitFor();
+  await shot(dock.locator('.companion'),'picker');
+  await by(dock,'Open tab 900021').click();
+  await by(dock,'Preview 900021').waitFor();
+  await by(dock,'Add job tab').click();
+  await dock.getByLabel('Search job tabs').fill('D2');
+  await by(dock,'Open tab 900021-D2').click();
+  await by(dock,'Preview 900021-D2').waitFor();
+  await by(dock,'Preview 900021-D2').press('Alt+ArrowLeft');
+  await check(async()=>(await ids())[0]==='900021-D2','Keyboard move failed');
+  await check(()=>by(dock,'Preview 900021-D2').evaluate(n=>n.matches(':focus')),'Keyboard move lost focus.');
+  await live.keyboard.press('Delete');
+  await check(async()=>!(await ids()).includes('900021-D2'),'Keyboard close failed');
+  await by(dock,'Hide timer panel').click();
+  await dock.locator('.companion').waitFor({state:'hidden'});
+  const menu=await ctx.newPage();
+  await menu.goto('chrome-extension://'+id+'/popup.html');
+  await by(menu,'Show timer').click();
+  await dock.locator('.companion').waitFor({state:'visible'});
+  await menu.close();
+  await live.bringToFront();
+  await dock.getByText('Following',{exact:true}).waitFor();
+  console.log('Passed close, drag reorder, Escape, drag away, active clock continuity, reopen, keyboard, hide and restore.');
   await live.evaluate(()=>document.querySelector('section').remove());
   await card.waitFor({state:'detached'});
   await live.evaluate(()=>document.querySelector('main h2').textContent='Overview');

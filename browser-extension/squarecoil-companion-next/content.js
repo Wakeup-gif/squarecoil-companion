@@ -1,3 +1,4 @@
+import {externalScripts,styleSite} from './style-site.js';
 import {createDetails,confirmOrder,detailTarget} from './details.js';
 import {readCompany} from './company.js';
 import {inspectSite,sampleTheme,visibleClocks} from './site.js';
@@ -8,7 +9,7 @@ host.id='squarecoil-companion-next';
 // Contain local interaction so page-level bubbling shortcuts and delegated
 // controls cannot treat searches or timer clicks as SquareCoil commands.
 const shadow=host.attachShadow({mode:'open'});
-for(const type of ['keydown','keyup','click','input','change','submit']){
+for(const type of ['keydown','keyup','click','input','change','submit','pointerdown','pointermove','pointerup','pointercancel','mousedown','mouseup']){
   host.addEventListener(type,e=>e.stopPropagation());
 }
 const css=document.createElement('link');
@@ -31,6 +32,7 @@ function syncPage(next){
   }else{
     launcherStyle.remove();host.removeAttribute('data-bottom');
   }
+  styleSite(next.state.appearance);
   details.update(next);
   return details.attached;
 }
@@ -41,7 +43,7 @@ async function observe(activated=false){
   if(!chrome.runtime?.id)return;
   const context=inspectSite(document,location.href);
   orderId=context.design!=='unknown'?context.job?.id:null;
-  const theme=sampleTheme(document);
+  const theme={...sampleTheme(document),...externalScripts()};
   const moved=details.place(detailTarget(document,context));
   const signature=JSON.stringify([context,theme]);
   if(!activated&&last===signature){if(moved)refresh();return}

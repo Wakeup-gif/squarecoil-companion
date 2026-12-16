@@ -1,8 +1,10 @@
+import {transition} from './motion.js';
+import {websiteSettings} from './appearance.js';
 import {fresh,readCompany} from './company.js';
 import {visibleClocks} from './site.js';
 import {jobTime,importCsv,backupOf,csvOf,timerValue,stateKey,summary} from './ledger.js';
 
-import {el,button,glyph,fmt,short,describe,write,icon,jobTabs,timeButton,editor} from './timer-ui.js';
+import {el,button,glyph,fmt,short,describe,write,icon,jobTabs,timeButton,editor,picker} from './timer-ui.js';
 export {icon};
 function download(name,text,type){
   const url=URL.createObjectURL(new Blob([text],{type}));
@@ -35,10 +37,24 @@ function comparison(host,day,week,totals){
 }
 
 export function mount(root,{panel=false,syncPage}={}){
-  let selected='',attached=false,tucked=false,editingTimer=null;
+  let selected='',attached=false,tucked=false,editingTimer=null,picking=false;
+  const hide=async()=>{
+    if(busy||root.hidden)return;
+    if(data?.state.appearance?.motion!==false&&matchMedia('(prefers-reduced-motion: no-preference)').matches){
+      const out=root.animate([{opacity:1},{opacity:0,transform:'translateY(6px)'}],
+        {duration:145,easing:'ease-out',fill:'forwards'});
+      try{await out.finished;await send('show-dock',{value:false})}
+      finally{out.cancel()}
+    }else await send('show-dock',{value:false});
+  };
+  function pick(value){
+    picking=value;error='';signature='';render();
+    if(!value)root.querySelector('.add-tab')?.focus({preventScroll:true});
+  }
   function openEdit(id,zero=false){
     if(!id||!data||busy)return;
     const s=data.state;
+    picking=false;
     editingTimer={id,revision:s.revision,manual:false,value:fmt(zero?0:timerValue(s,id))};
     tucked=false;
     error='';render();
@@ -61,25 +77,37 @@ export function mount(root,{panel=false,syncPage}={}){
     const focused=[...root.querySelectorAll('.job-tab')].find(n=>n.getAttribute('aria-label')==='Preview '+(id||previous));
     focused?.focus({preventScroll:true});
   }
-  function setCompact(value){
-    tucked=false;collapsed=value;
-    if(!value)section='Timer';
-    render();send('compact',{value});
+  async function setCompact(value,target='Timer'){
+    if(busy)return;
+    tucked=false;
+    if(!value)section=target;
+    if(value===collapsed){render();return}
+    await send('compact',{value});
   }
   root.className='companion'+(panel?' overlay':'');
   let data=null,section='Timer',query='',collapsed=false,error='',busy=false,signature='',notice='',limit=25;
-  let readouts=0;
+  let readouts=0,syncWebsite,readPending=false;
+  // Keep observers active, but never replace a captured tab or repaint
+  // an editor from the middle of its own storage write.
+  const deferRead=()=>busy||!!root.querySelector('.job-tabs[data-grab]');
+  const flushRead=()=>{
+    if(readPending&&!deferRead()){readPending=false;send('read')}
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture','keyup'])
+    root.addEventListener(type,()=>{if(readPending)setTimeout(flushRead,0)},true);
   let tick=()=>{},draft=null,archiveRevision=null;
   async function send(type,props={}){
     const read=type==='read';
+    if(read&&deferRead()){readPending=true;return}
     if(busy&&!read)return;
     if(!read){busy=true;error='';notice=''}
     try{
       const result=await chrome.runtime.sendMessage({type,revision:data?.state.revision,...props});
+      if(read&&deferRead()){readPending=true;return}
       if(result?.error)throw Error(result.error);
       if(!result?.state)throw Error('Reload the page to reconnect Companion.');
       if(data&&result.state.revision<data.state.revision)return;
-      const {theme,...rest}=result.context??{};
+      const {theme,updatedAt,...rest}=result.context??{};
       if(panel){
         const placed=syncPage?.(result);
         if(result.state.compact!==undefined)collapsed=result.state.compact;
@@ -87,7 +115,14 @@ export function mount(root,{panel=false,syncPage}={}){
         attached=placed;
       }
       applyTheme(root,theme);
-      if(editingTimer&&read&&data){
+      if(!root.classList.contains('surface-ready'))
+        requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.add('surface-ready')));
+      root.classList.toggle('still',result.state.appearance?.motion===false);
+      syncWebsite?.(result.state.appearance,theme);
+      if(type==='tab-open'){picking=false;selected=props.id}
+      if(type==='tab-close'&&selected===props.id)selected='';
+      if(type==='show-dock')draft=null;
+      if((editingTimer||picking)&&read&&data&&result.state.settings.pinPanel===data.state.settings.pinPanel){
         data=result;
         return;
       }
@@ -95,8 +130,11 @@ export function mount(root,{panel=false,syncPage}={}){
         editingTimer=null;selected='';section='Timer';
       }
       const next=JSON.stringify([result.state.revision,rest,result.openJobs,result.runningOrders,attached]);
-      if(read&&data&&signature===next){
+      // A write and its storage notification can arrive in either order.
+      // Paint each layout only once so the second reply cannot cancel the motion.
+      if(data&&signature===next&&(read||['tab-close','tab-move','compact','show-dock'].includes(type))){
         Object.assign(data.state,result.state);
+        data.context=result.context;
         tick();return;
       }
       const incoming=result.state.settings.followClock?result.state.follow?.jobId:result.state.active?.jobId;
@@ -110,11 +148,28 @@ export function mount(root,{panel=false,syncPage}={}){
     }catch(e){
       error=e.message;
       if(read){data=null;signature=''}
-    }finally{if(!read)busy=false;}
+    }finally{if(!read){busy=false;flushRead()}}
     render();
   }
   function render(){
-    const pageY=root.querySelector('.page')?.scrollTop??0;
+    // Arrow-key moves and dismissals keep focus in the strip, even when
+    // Chrome notifies other panels before this action's response arrives.
+    const focus=root.getRootNode().activeElement;
+    const target=root.contains(focus)?focus?.closest('.tab-slot'):null;
+    const label=target?.firstElementChild?.getAttribute('aria-label');
+    const slot=target?[...target.parentElement.children].indexOf(target):-1;
+    transition(root,paint,data?.state.appearance?.motion!==false);
+    if(slot>=0&&!editingTimer&&!picking){
+      const tabs=[...root.querySelectorAll('.job-tab')];
+      const next=tabs.find(n=>n.getAttribute('aria-label')===label)??tabs[Math.min(slot,tabs.length-1)];
+      (next??root.querySelector('.add-tab'))?.focus({preventScroll:true});
+    }
+  }
+  function paint(){
+    syncWebsite=null;
+    const samePage=root.querySelector('nav button[aria-pressed=true]')?.textContent===section;
+    const pageY=samePage?root.querySelector('.page')?.scrollTop??0:0;
+    const stripX=root.querySelector('.job-tabs')?.scrollLeft??0;
     const editing=root.getRootNode().activeElement;
     const hadSearch=root.contains(editing)&&editing.type==='search';
     const cursor=hadSearch?editing.selectionStart:null;
@@ -127,7 +182,7 @@ export function mount(root,{panel=false,syncPage}={}){
     const phase=auto?(!fresh(a)&&['running','manual','checking'].includes(a?.phase)?'Waiting':title[a?.phase]??'Waiting'):running?'Running':a?'Paused':'Inactive';
     root.hidden=!!(panel&&s&&!s.settings.pinPanel);
     root.classList.toggle('mini',collapsed);
-    root.classList.toggle('editing',!!editingTimer);
+    root.classList.toggle('editing',!!editingTimer||picking);
     root.classList.toggle('tucked',tucked&&collapsed);
     root.classList.toggle('timer-page',section==='Timer');
     root.replaceChildren();
@@ -139,6 +194,14 @@ export function mount(root,{panel=false,syncPage}={}){
     }
     const tabs=jobTabs(data,selected,choose,send);
     selected=tabs.selected;
+    if(picking){
+      root.append(picker(tabs,s.closedTabs??[],(id,exists)=>{
+        if(exists){picking=false;choose(id)}
+        else send('tab-open',{id,ids:tabs.ids});
+      },()=>pick(false)));
+      if(error)root.append(el('p',error,'notice'));
+      return;
+    }
     const focus=tabs.job;
     const viewing=!!selected&&selected!==a?.jobId;
     const subject=focus?.id;
@@ -148,8 +211,14 @@ export function mount(root,{panel=false,syncPage}={}){
     const quickLabel=auto?(running?'Pause locally':'Resume locally'):(running?'Pause':'Resume');
     const quickType=auto?(running?'hold':'release'):(running?'pause':'resume');
     const canToggle=a&&(!auto||(fresh(a)&&(running||a?.phase==='manual')));
-    const launchSearch=()=>{
-      setCompact(false);root.querySelector('input[type=search]')?.focus();
+    const launchSearch=async()=>{
+      await setCompact(false);root.querySelector('input[type=search]')?.focus({preventScroll:true});
+    };
+    const openAppearance=async()=>{
+      await setCompact(false,'Settings');
+      const page=root.querySelector('.page');
+      if(page)page.scrollTop=0;
+      page?.querySelector('.website-settings input:enabled')?.focus({preventScroll:true});
     };
     const drop=()=>{tucked=!tucked;render()};
     const quick=()=>glyph(running?'pause':'play',quickLabel,()=>send(quickType,{id:a.jobId}),'icon quick');
@@ -159,10 +228,15 @@ export function mount(root,{panel=false,syncPage}={}){
     const projectName=focus?.source==='company'&&c?.job?.id?.split('-')[0]===subject?
       describe(c.job):describe(focus);
     if((collapsed&&!tucked)||(!collapsed&&section==='Timer')){
-      root.append(tabs.list);
-      const chosen=tabs.list.querySelector('[aria-pressed=true]');
-      if(chosen&&chosen.offsetLeft+chosen.offsetWidth>tabs.list.clientWidth)
+      const strip=el('div',undefined,'strip');
+      strip.append(tabs.list,glyph('plus','Add job tab',()=>pick(true),'icon add-tab'),
+        glyph('palette','Website appearance',openAppearance,'icon color-tools'));
+      root.append(strip);
+      const chosen=tabs.list.querySelector('[aria-pressed=true]')?.parentElement;
+      tabs.list.scrollLeft=stripX;
+      if(chosen&&chosen.offsetLeft+chosen.offsetWidth>tabs.list.clientWidth+stripX)
         tabs.list.scrollLeft=chosen.offsetLeft+chosen.offsetWidth-tabs.list.clientWidth+2;
+      else if(chosen&&chosen.offsetLeft<stripX)tabs.list.scrollLeft=chosen.offsetLeft-2;
     }
     if(collapsed){
       if(!tucked){
@@ -174,7 +248,7 @@ export function mount(root,{panel=false,syncPage}={}){
       if(compactTime)header.append(compactTime.node);
       if(!tucked){
         if(viewing){
-          const back=glyph('close','Close preview',()=>choose(''));
+          const back=glyph('back','Close preview',()=>choose(''));
           if(!auto)tools.append(glyph('play','Switch locally',()=>send('start',{id:subject})));
           else if(focus?.url)tools.append(glyph('open','Go to '+subject,()=>send('navigate',{id:subject})));
           tools.append(back);
@@ -188,6 +262,7 @@ export function mount(root,{panel=false,syncPage}={}){
         tools.append(glyph('search','Find a job',launchSearch),glyph('expand','Expand',()=>setCompact(false)));
       }
       tools.append(glyph(tucked?'restore':'fold',tucked?'Show tabs':'Fold timer',drop));
+      tools.append(glyph('close','Hide timer panel',hide));
       header.append(tools);
       root.append(header);
       if(error)root.append(el('p',error,'notice'));
@@ -207,7 +282,8 @@ export function mount(root,{panel=false,syncPage}={}){
     if(viewing&&a?.jobId)header.append(el('small','Active '+a.jobId,'actual-job'));
     header.append(status);
     if(!auto)header.append(button('Follow',follow,'follow-again'));
-    if(panel)header.append(glyph('minimize','Minimize',()=>setCompact(true)));
+    if(panel)header.append(glyph('minimize','Minimize',()=>setCompact(true)),glyph('close','Hide timer panel',hide));
+    else if(!s.settings.pinPanel)header.append(button('Show timer',()=>send('show-dock',{value:true}),'primary'));
     root.append(header);
     const nav=el('nav');nav.setAttribute('aria-label','Companion');
     for(const page of ['Timer','History','Settings']){
@@ -419,6 +495,7 @@ export function mount(root,{panel=false,syncPage}={}){
         }
       };tick();
     }else{
+      syncWebsite=websiteSettings(body,s,c?.theme);
       const form=el('form');
       const settings=draft??s.settings;
       const setting=(label,key,type='checkbox')=>{
@@ -446,7 +523,7 @@ export function mount(root,{panel=false,syncPage}={}){
         e.preventDefault();
         if(e.isTrusted)send('settings',{settings:draft??s.settings});
       });
-      body.append(form,el('p',auto?'The company clock selects the job. Turn off following to use manual timing or restore history.':'Colors and outlines follow SquareCoil and your Color Editor.','hint'),el('h3','Backup & recovery'));
+      body.append(form,el('p',auto?'The company clock selects the job. Turn off following to use manual timing or restore history.':'Manual timing continues until you pause, stop or choose Follow.','hint'),el('h3','Backup & recovery'));
       const backup=button('Save backup',()=>{
         download('backup.json',JSON.stringify(backupOf(s)),'application/json');
       });
@@ -494,13 +571,13 @@ export function mount(root,{panel=false,syncPage}={}){
       search?.focus({preventScroll:true});search?.setSelectionRange(cursor,cursor);
       body.scrollTop=pageY;
     }
+    if(section==='Settings'&&pageY)body.scrollTop=pageY;
     root.append(el('footer',auto?'Read only · Company clock controls tracking':'Local only · SquareCoil clocks stay unchanged'));
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area==='local'&&changes[stateKey]||area==='session'&&changes['companion.contexts.v1'])send('read');
   });
-  // The manual stopwatch can start between global wall-clock ticks.
-  // Refresh close to its own second boundary, including after a restart.
+  // Align manual ticks to the current stopwatch.
   function nextTick(){
     tick();
     const s=data?.state,id=s?.active?.jobId;
@@ -510,7 +587,7 @@ export function mount(root,{panel=false,syncPage}={}){
   setTimeout(nextTick,250);
   send('read');
   const refresh=()=>send('read');
-  refresh.open=()=>{selected='';editingTimer=null;setCompact(false)};
+  refresh.open=()=>{picking=false;selected='';editingTimer=null;setCompact(false)};
   refresh.edit=id=>openEdit(id);
   return refresh;
 }

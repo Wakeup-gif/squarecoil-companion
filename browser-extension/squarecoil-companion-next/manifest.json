@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SquareCoil Companion",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Local job timing for the redesigned SquareCoil workspace.",
   "permissions": [
     "storage"
@@ -41,7 +41,13 @@
         "site.js",
         "theme.css",
         "company.js",
-        "details.js"
+        "details.js",
+        "workspace.js",
+        "colors.js",
+        "look.js",
+        "style-site.js",
+        "appearance.js",
+        "motion.js"
       ],
       "matches": [
         "https://app.squarecoil.com/*"

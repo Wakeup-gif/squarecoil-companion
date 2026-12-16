@@ -107,6 +107,7 @@ try{
   const light=await bg();
   await first.locator('#theme').click();
   await check(async()=>(await bg())!==light,'Native theme change was not inherited.');
+  await first.waitForTimeout(260);
   const dark=await bg();
   await first.screenshot({path:resolve(evidence,'native-dark.png')});
   await panel.locator('.companion').screenshot({path:resolve(evidence,'dark-panel.png')});
@@ -133,9 +134,13 @@ try{
   const popup=await ctx.newPage();
   await popup.goto('chrome-extension://'+id+'/popup.html');
   await popup.getByText('Running',{exact:true}).waitFor();
-  if(editorPath)assert.equal(await popup.locator('#app').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(40, 65, 63)');
+  if(editorPath)await check(async()=>await popup.locator('#app').evaluate(n=>getComputedStyle(n).backgroundColor)==='rgb(40, 65, 63)','Popup never adopted the custom color.');
   const localBackup=popup.waitForEvent('download');
   await byButton(popup,'Settings').click();
+  if(editorPath&&refreshPath){
+    await check(()=>popup.getByLabel('Workspace Refresh').isDisabled(),'Legacy layout was not recognized.');
+    assert.equal(await popup.getByLabel('Custom colors').isDisabled(),true);
+  }
   await byButton(popup,'Save backup').click();
   const frozen=JSON.parse(await readFile(await (await localBackup).path(),'utf8'));
   assert.equal(frozen.active,undefined);

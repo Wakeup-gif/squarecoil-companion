@@ -2,13 +2,17 @@
 
 Chrome and Edge Manifest V3 companion extension for the SquareCoil workspace.
 
-## Redesigned SquareCoil · Companion 1.4
+## Redesigned SquareCoil · Companion 1.5
 
 Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Select a job tab and click the timer** to adjust, pause, resume or restart its local stopwatch. The dock stays fixed while scrolling. The minus button folds it down to the clock. Pin up to four jobs and open known project links. The Genie launcher is hidden locally by default.
 
+**Drag tabs** to reorder. Click × or drag away to close. Use + to reopen a tab. The separate × beside the timer controls hides the entire floating panel. Choose **Show timer** in the extension popup to bring it back.
+
+**Click the palette beside +** or open **Settings → Website appearance**. Workspace Refresh and Custom colors are separate, optional switches. Four presets, editable colors, outlines and smooth transitions are built in. Disable the matching Tampermonkey scripts and refresh before switching over. Your old color values are not imported automatically.
+
 A stopwatch adjustment preserves measured sessions. Manual mode runs independently until you pause, stop or choose Follow. The floating timer, popup and job details share local state.
 
-Companion observes the visible company project clock and pauses local tracking on switches, lost signals or clock-out. An unrelated design timer cannot keep local time running. The company timecard and design timer remain under SquareCoil’s control.
+In Follow mode, Companion observes the visible company project clock and pauses local tracking on switches, lost signals or clock-out. An unrelated design timer cannot keep local time running. The company timecard and design timer remain under SquareCoil’s control.
 
 ## Earlier release
 
@@ -16,9 +20,10 @@ The original extension source is [browser-extension/squarecoil-companion](browse
 
 ## Repository layout
 
+- `browser-extension/squarecoil-companion-next/` — redesigned Companion, current tests and compatibility guide
 - `browser-extension/squarecoil-companion/` — legacy MV3 extension source and release metadata
 - `.github/workflows/squarecoil-extension-validate.yml` — legacy extension validation and packaging
-- `tampermonkey/` — legacy prototype systems, logic, and styles to assess and adapt into extension-native features; Tampermonkey is a retired runtime
+- `tampermonkey/` — legacy prototype systems, logic, and styles for reference
 - `scripts/` and the other `.github/workflows/` files — historical userscript build and patch tools, now manual-only
 - `packages/` — historical Tampermonkey package and checksum, not an extension release
 - `restore-points/` — historical rollback notes

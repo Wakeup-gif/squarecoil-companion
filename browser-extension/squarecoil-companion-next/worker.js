@@ -1,3 +1,4 @@
+import {applyLookPatch} from './look.js';
 import {reconcile} from './company.js';
 import {observeCompany,change,cleanJob,empty,origin,stateKey} from './ledger.js';
 
@@ -55,7 +56,7 @@ async function focused(){
 async function remember(message,tab){
   const current=await contexts();
   const theme=Object.fromEntries(Object.entries(message.theme??{}).filter(([key,value])=>
-    ['canvas','surface','raised','field','selection','ink','muted','line','accent','onAccent','font','scheme','outlined'].includes(key)&&
+    ['canvas','surface','raised','field','selection','ink','muted','line','accent','onAccent','font','scheme','outlined','layoutExternal','colorsExternal'].includes(key)&&
     (typeof value==='boolean'||typeof value==='string'&&value.length<=160)));
   const known=message.context??{};
   const update={job:cleanJob(known.job),jobs:(Array.isArray(known.jobs)?known.jobs.slice(0,100):[]).map(cleanJob).filter(Boolean),
@@ -108,6 +109,11 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       return {};
     }
     const previous=await state();
+    if(message.type==='appearance'){
+      const appearance=applyLookPatch(previous.appearance,message.patch);
+      await chrome.storage.local.set({[stateKey]:{...previous,appearance}});
+      return {appearance};
+    }
     if(message.type==='sample'){
       if(!live||sender.tab?.id==null)throw Error('Missing SquareCoil tab.');
       if(previous.settings.followClock)await sampleClock(previous,message,sender.tab.id);
@@ -147,11 +153,20 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       return response(previous);
     }
     if(message.revision!==previous.revision)throw Error('Changed in another tab. Try again.');
-    if(!['start','pause','resume','stop','settings','restore','archive','hold','release','pin','unpin','earlier','later','tag','untag','compact','set-timer','follow-again'].includes(message.type))throw Error('Unsupported action.');
+    if(!['start','pause','resume','stop','settings','restore','archive','hold','release','pin','unpin','earlier','later','tag','untag','compact','set-timer','follow-again','tab-close','tab-open','tab-move','show-dock'].includes(message.type))throw Error('Unsupported action.');
     const action={type:message.type,id:message.id};
     if(['start','pin','set-timer'].includes(message.type))action.job=jobById(message.id);
     if(message.type==='set-timer'){action.ms=message.ms;action.mode=message.mode;}
-    if(message.type==='compact')action.value=message.value===true;
+    if(message.type==='compact'||message.type==='show-dock')action.value=message.value===true;
+    if(['tab-open','tab-close','tab-move'].includes(message.type)){
+      if(!Array.isArray(message.ids)||message.ids.length>10000)throw Error('Invalid tab list.');
+      const available=new Map();
+      for(const j of [context.job,...openJobs,...context.jobs,...Object.values(previous.jobs)])
+        if(j&&!available.has(j.id))available.set(j.id,j);
+      action.job=available.get(message.id);
+      action.visible=message.ids.map(k=>available.get(k));
+      action.to=message.to;
+    }
     if(message.type==='tag'){
       if(!live||!context.ready||context.ambiguous||context.job?.id!==message.id||
          (await focused())?.id!==sender.tab.id||

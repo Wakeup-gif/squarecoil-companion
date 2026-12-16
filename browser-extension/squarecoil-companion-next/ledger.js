@@ -1,3 +1,4 @@
+import {cleanLook} from './look.js';
 import {followSample,fresh} from './company.js';
 export const origin='https://app.squarecoil.com';
 export const stateKey='companion.next.v1';
@@ -152,6 +153,44 @@ export function change(previous,action,now=Date.now()){
       (state.timers??={})[id]=mark;
       break;
     }
+    case 'show-dock':
+      state.settings.pinPanel=action.value===true;
+      break;
+    case 'tab-close':
+    case 'tab-open':
+    case 'tab-move': {
+      if(!job||job.id!==action.id||!Array.isArray(action.visible)||action.visible.length>limit)
+        throw Error('Choose a known tab.');
+      const hidden=state.closedTabs??=[];
+      const order=[];
+      for(const item of action.visible){
+        const known=cleanJob(item);
+        if(!known||hidden.includes(known.id)||order.includes(known.id))throw Error('Tabs changed. Try again.');
+        order.push(known.id);
+        state.jobs[known.id]=known;
+      }
+      // Retain any tabs that are currently only present in another window.
+      for(const key of state.tabOrder??[])if(!order.includes(key)&&!hidden.includes(key))order.push(key);
+      const index=order.indexOf(job.id);
+      state.jobs[job.id]=job;
+      if(action.type==='tab-close'){
+        if(index<0)throw Error('Tab already closed.');
+        order.splice(index,1);
+        state.closedTabs=[job.id,...hidden.filter(k=>k!==job.id)];
+        state.pins=(state.pins??[]).filter(k=>k!==job.id);
+      }else if(action.type==='tab-open'){
+        state.closedTabs=hidden.filter(k=>k!==job.id);
+        if(index<0)order.push(job.id);
+      }else{
+        if(index<0||!Number.isInteger(action.to)||action.to<0||action.to>=order.length)
+          throw Error('Invalid tab position.');
+        order.splice(index,1);
+        order.splice(action.to,0,job.id);
+        if(state.pins)state.pins=order.filter(k=>state.pins.includes(k));
+      }
+      state.tabOrder=order;
+      break;
+    }
     case 'compact':
       state.compact=action.value===true;
       break;
@@ -167,11 +206,20 @@ export function change(previous,action,now=Date.now()){
         if(pins.length>=4)throw Error('Four saved tabs. Unpin one to make room.');
         state.jobs[job.id]=job;
         pins.push(job.id);
+        if(state.closedTabs)state.closedTabs=state.closedTabs.filter(k=>k!==job.id);
+        if(state.tabOrder&&!state.tabOrder.includes(job.id))state.tabOrder.push(job.id);
       }else if(at>=0){
         if(action.type==='unpin')pins.splice(at,1);
         else{
           const to=at+(action.type==='earlier'?-1:1);
-          if(to>=0&&to<pins.length)[pins[at],pins[to]]=[pins[to],pins[at]];
+          if(to>=0&&to<pins.length){
+            const order=state.tabOrder;
+            if(order&&order.includes(pins[at])&&order.includes(pins[to])){
+              const i=order.indexOf(pins[at]),j=order.indexOf(pins[to]);
+              [order[i],order[j]]=[order[j],order[i]];
+            }
+            [pins[at],pins[to]]=[pins[to],pins[at]];
+          }
         }
       }
       break;
@@ -254,7 +302,14 @@ export function change(previous,action,now=Date.now()){
         if(!state.timers?.[key]||state.timers[key].at<mark.at)(state.timers??={})[key]=mark;
       }
       state.settings=backup.settings;
-      if(backup.pins)state.pins=[...new Set([...(state.pins??[]),...backup.pins])].slice(0,4);
+      if(backup.appearance)state.appearance=backup.appearance;
+      // Merging an older backup must not resurrect tabs deliberately closed here.
+      if(backup.pins)state.pins=[...new Set([...(state.pins??[]),...backup.pins])]
+        .filter(k=>!state.closedTabs?.includes(k)).slice(0,4);
+      if(!state.tabOrder&&backup.tabOrder){
+        state.tabOrder=backup.tabOrder;
+        state.closedTabs=backup.closedTabs.filter(k=>!state.pins?.includes(k));
+      }
       delete state.follow;
       break;
     }
@@ -269,7 +324,9 @@ export function change(previous,action,now=Date.now()){
 export function backupOf(state,now=Date.now()){
   const copy=structuredClone(state);
   finalize(copy,now);
-  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings,pins:copy.pins??[],timers:copy.timers??{}};
+  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings,pins:copy.pins??[],timers:copy.timers??{},
+    ...(copy.appearance?{appearance:cleanLook(copy.appearance)}:{}),
+    ...(copy.tabOrder?{tabOrder:copy.tabOrder,closedTabs:copy.closedTabs??[]}:{} )};
 }
 
 export function elapsed(state,now=Date.now()){
@@ -314,7 +371,15 @@ function validateBackup(data,now){
       timers[key]={ms:mark.ms,at:mark.at};
     }
   }
-  return {jobs,sessions,settings:cleanSettings(data.settings),pins,timers};
+  const tabOrder=data.tabOrder,closedTabs=data.closedTabs??[];
+  if(tabOrder!==undefined||data.closedTabs!==undefined){
+    if(!Array.isArray(tabOrder)||!Array.isArray(closedTabs)||
+      tabOrder.length+closedTabs.length>limit)throw Error('Invalid tab list.');
+    const all=[...tabOrder,...closedTabs];
+    if(new Set(all).size!==all.length||all.some(k=>typeof k!=='string'||!Object.hasOwn(jobs,k))||
+      closedTabs.some(k=>pins?.includes(k)))throw Error('Invalid tab list.');
+  }
+  return {jobs,sessions,settings:cleanSettings(data.settings),pins,timers,tabOrder,closedTabs,appearance:data.appearance?cleanLook(data.appearance):null};
 }
 
 export function summary(state,now=Date.now()){
