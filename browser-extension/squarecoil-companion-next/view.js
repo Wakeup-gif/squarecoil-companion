@@ -454,12 +454,13 @@ export function mount(root,{panel=false,syncPage}={}){
           const label=stale&&['manual','running','checking'].includes(f?.phase)?'Waiting':phase;
           write(status,label);status.className='phase '+label.toLowerCase();
           write(cells[0],!stale&&f?.seconds!=null?fmt(f.seconds*1000):'—');
-          const notices={'Waiting':'Counting paused until the company clock is visible.',
+          const notices={'Waiting':'Waiting for the company clock to confirm time.',
             'Check clock':'SquareCoil clocks disagree. Tracking is paused. Click the time to run manually.',
             'Clocked out':'Clocked out. Companion stopped counting.',
             'History full':'Save a backup and archive your history.',
             'Paused':f?.manual?'Paused locally. The company clock is unchanged.':'Company clock paused or no longer advancing.'};
-          write(caution,notices[label]??'');caution.hidden=!caution.textContent;
+          const gap=f?.gapAt&&now-f.gapAt<90000?'SquareCoil could not confirm the time away. That gap was left out.':'';
+          write(caution,notices[label]??gap);caution.hidden=!caution.textContent;
           const localAction=actions.querySelector('.primary');if(!viewing&&localAction)localAction.disabled=stale;
         }
         meter.value=today;meter.title=short(today)+' of '+s.settings.warnMinutes+' min';

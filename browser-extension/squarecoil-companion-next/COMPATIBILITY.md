@@ -1,6 +1,15 @@
-# SquareCoil Companion 1.6
+# SquareCoil Companion 1.7
 
 **Companion follows the company project clock by default.** It observes the visible timer while SquareCoil is open. It controls a separate local history and has no clock-in, switch-job, pause, stop or timecard commands for the site.
+
+## Minimized Chrome
+
+Leave your SquareCoil tab open. Once **Following** is confirmed, you can minimize the window. The digits may freeze while hidden. When the page resumes, Companion checks the same project's elapsed clock and updates your local total if the increase agrees with the time away. It never sends a clock command. **Manual** keeps using your stopwatch's start time independently.
+
+- Chrome can [slow hidden timers](https://developer.chrome.com/blog/timer-throttling-in-chrome-88/) or [freeze page tasks](https://developer.chrome.com/docs/web-platform/page-lifecycle-api). Version 1.6 dropped readings over nine seconds apart.
+- A hidden interval needs the same tab and document, a previously advancing job and a new matching company reading. The site delta must agree with elapsed time within 1.15 seconds for display rounding. There is a 12-hour ceiling per gap. First readings, observed switches, explicit pauses, conflicts, clock-outs, missing clocks, restarts and discarded pages cannot authorize that catch-up.
+- On a stale first frame, Companion waits up to four seconds of visible sampling for the site to repaint. An unresolved mismatch earns no time. A short notice on **Timer** flags an unconfirmed same-job gap. A prior confirmed tag continues across a verified gap. Another tab cannot contribute the same time twice.
+- Companion cannot see activity that SquareCoil never displays. A stale page can still miss a change elsewhere. A restored local stopwatch value affects the display only. It cannot repair previously missed history or change a timecard.
 
 ## Open a job
 
@@ -13,7 +22,7 @@
 
 ## What came back from the original Companion
 
-I compared the [original workspace preview](../squarecoil-companion/store-assets/workspace-1280x800.png) and [workspace controls](../squarecoil-companion/src/ui/workspace-ui.js) with the 1.5 dock. The original kept the job jump beside the timer, distinguished a preview from live work and made a closed tab recoverable. Version 1.6 brings those interactions back. It pairs today's stopwatch with **Job this week**, a measured weekly total. It uses the redesigned site's observed links and skips legacy URL construction.
+I compared the [original workspace preview](../squarecoil-companion/store-assets/workspace-1280x800.png) and [workspace controls](../squarecoil-companion/src/ui/workspace-ui.js) with the 1.5 dock. The original kept the job jump beside the timer, distinguished a preview from live work and made a closed tab recoverable. Version 1.6 restored those interactions. In 1.7 the tabs sit above the card like file folders. The selected tab joins the panel. The close and open targets stay in place when the selection changes. It pairs today's stopwatch with **Job this week**, a measured weekly total. It uses the redesigned site's observed links and skips legacy URL construction.
 
 ## Website appearance
 
@@ -58,11 +67,11 @@ The stopwatch starts with today's tracked time. A saved adjustment survives relo
 | Pause locally | Companion holds the matching project. Resume locally requires fresh readings for that same job. Switching company jobs releases the hold for the incoming job. |
 | My Time or Dashboard | Recognized Today and This Week values appear as SquareCoil totals on that page. Local totals stay separate. No previous timecard rows are imported. |
 
-A stale or throttled page can cause gaps. An advancing stale header can also lag behind a change elsewhere. Keep a signed-in SquareCoil tab open. The extension cannot see a design timer on a closed page, independently verify payroll records or guarantee that the site has already refreshed. Treat Companion as a personal record.
+Keep a signed-in SquareCoil tab open. The extension cannot see a design timer on a closed page, independently verify payroll records or guarantee that the site has already refreshed. Treat Companion as a personal record.
 
 ## Install and try it
 
-1. **Updating an unpacked 1.2, 1.3, 1.4 or 1.5 copy** — Save a local JSON backup. Between jobs, copy the contents of the new unpacked folder over the contents of the same Companion directory Chrome already uses. Open `chrome://extensions` and click Reload on that Companion entry. Refresh open SquareCoil tabs. Do not load a second copy. A different folder can get separate Chrome storage.
+1. **Updating an unpacked 1.2, 1.3, 1.4, 1.5 or 1.6 copy** — Save a local JSON backup. Between jobs, copy the contents of the new unpacked folder over the contents of the same Companion directory Chrome already uses. Open `chrome://extensions` and click Reload on that Companion entry. Refresh open SquareCoil tabs. Do not load a second copy. A different folder can get separate Chrome storage.
 2. **New installation only** — In `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select the folder containing this version’s manifest.json. Reload the SquareCoil tab. The layout and color options work without Tampermonkey.
 3. Look for **Following** on an active job. You can pause Companion locally without changing the company clock. There is no need to start a design timer.
 4. In **Settings**, use **Follow SquareCoil clock** for automatic tracking. Turn it off for the manual stopwatch, backup restoration or archiving. Stop a manual timer before changing modes in Settings, or choose Follow on the Timer page to do both at once. An older installation with a current manual timer or tab following keeps manual mode.
@@ -79,14 +88,16 @@ A stale or throttled page can cause gaps. An advancing stale header can also lag
 | Manual recovery | Reload keeps the timer. A fresh Chrome session pauses at the last saved check. Open site tabs request a check about every 30 seconds. Suspended or closed tabs can leave a longer gap. Check before resuming. |
 | Backups | JSON includes timed intervals up to export, job labels, project links, saved pins, tab order, closed tabs, appearance, stopwatch adjustments, order tags and settings. Keep backups private. Restore in manual mode from the popup with local timing stopped. Restoring a backup can restore automatic mode, which still needs new live samples. Duplicates count once. Conflicting overlaps are rejected. Archiving clears completed intervals only after checking a matching JSON backup and confirming. Save before the 10,000-interval limit. |
 | CSV | Export ID, UTC start and end, seconds and an optional design-order column. Import this format or the original Companion v1 CSV in the popup. Only dated, consistent sessions with exact known job IDs qualify. Open the matching project first. An order ID cannot substitute for a project ID. Review skipped counts before merging. Old aggregate totals, general time and unmatched rows are excluded. Keep the original export. |
-| Appearance | The panel and popup share the same Timer, History and Settings views. Site tokens, system colors, Workspace Refresh and Theme Menu control the palette and outlines. Layout and color changes are optional. A disconnected popup can fall back to system colors. |
+| Appearance | The panel and popup share Timer, Jobs, History and Settings. Site tokens, system colors, Workspace Refresh and Theme Menu control the palette and outlines. Layout and color changes are optional. A disconnected popup can fall back to system colors. |
 | Retired or replaced | No Glass or Bing options, native quick clock, automatic payroll synchronization, department automation, file-path shortcuts, individual history deletion or independent dashboard theme. The legacy extension and Companion Next use separate storage. |
 
 ## Evidence and limits
 
-The 1.6 workspace check used two fictional projects in a separate browser profile. It checked a current page, another open tab, a saved link after tab closure, a preview, History, Undo, popup navigation and narrow-screen paging. Chrome can begin opening a saved page before the offline responder attaches. In that case the test checks the exact attempted address in this isolated profile before reloading the fictional page. Live links, authorizations and redirects still need confirmation.
+An isolated Chrome window reported minimized, hidden, frozen, resumed and visible. The fictional site clock recomputed its duration from the start time after resume. Companion 1.6 credited one second of a 17-second trial. In 1.7 the longer 69-second trial, including 65 seconds frozen, credited 69 displayed seconds. On a second suspension with a stationary clock it added zero. These are individual runs with whole-second display rounding. The signed-in site may refresh its timer differently. An initial drag test timed out during parallel execution and passed when rerun independently.
 
-Version 1.6 was tested in isolated Chrome using fictional pages and the optional Workspace Refresh and Theme Menu scripts. The timer stayed anchored through upward and downward scrolling at 390 × 844, 1500 × 760, 2048 × 1180 and 2090 × 1267. The editor checks include invalid input, Escape, adding five minutes, saving paused, resuming, restarting, timing an order manually, returning to automatic following and rejecting a stale edit. No signed-in browser was used for 1.6.
+The 1.7 workspace check used two fictional projects in a separate browser profile. It checked a current page, another open tab, a saved link after tab closure, a preview, History, Undo, popup navigation and narrow-screen paging. Chrome can begin opening a saved page before the offline responder attaches. In that case the test checks the exact attempted address in this isolated profile before reloading the fictional page. Live links, authorizations and redirects still need confirmation.
+
+Version 1.7 was tested in isolated Chrome using fictional pages and the optional Workspace Refresh and Theme Menu scripts. The timer stayed anchored through upward and downward scrolling at 390 × 844, 1500 × 760, 2048 × 1180 and 2090 × 1267. The editor checks include invalid input, Escape, adding five minutes, saving paused, resuming, restarting, timing an order manually, returning to automatic following and rejecting a stale edit. No signed-in browser was used for 1.7.
 
 In isolated Chrome, the expansion passed through multiple measured heights with zero drift at the bottom right in one run. The motion-off setting and reduced motion each disabled it. The tab checks covered reordering, drag cancellation, closing the active job, reopening from search, keyboard focus, persistence, hiding and restoring the panel. The appearance checks covered the palette shortcut, both original scripts present, both absent, layout removal, all four presets, custom hex, flat outlines, the color drawer, two-tab sync, refresh and restoring native colors. This verifies the controls on fictional pages. Performance on your computer, every live page layout and the full system color-picker dialog remain unverified. The evidence below about live layout and clock signals is from earlier versions.
 
@@ -104,9 +115,11 @@ The extension reads rendered labels and colors. It requests only Chrome storage 
 
 ## Reproduce the checks
 
-Run `node --test tests/ledger.test.js tests/company.test.js tests/details.test.js tests/stopwatch.test.js tests/routes.test.js` from this directory. The 43 checks cover tab dismissal, backup consistency, appearance validation, manual time adjustments, restart, time parsing, order attribution, pinned tabs, duplicates, switches, pause gaps, recovery, weekly boundaries, backup merging, CSV, links and clock changes. An eight-hour simulation at a 1.6-second sampling interval checks for rounding drift and session fragmentation.
+Run `node --test tests/ledger.test.js tests/company.test.js tests/details.test.js tests/stopwatch.test.js tests/routes.test.js` from this directory. The 49 checks cover tab dismissal, backup consistency, appearance validation, manual time adjustments, restart, time parsing, order attribution, pinned tabs, duplicates, switches, pause gaps, recovery, weekly boundaries, backup merging, CSV, links and clock changes. An eight-hour simulation at a 1.6-second sampling interval checks for rounding drift and session fragmentation.
 
 Run `node tests/browser.mjs <playwright-core-index.mjs> <chrome-executable> <preview-folder> <refresh.user.js> <theme-menu.user.js> <unpacked-folder>` with quoted local paths. The test loads the actual unpacked extension into an isolated Chrome profile. Synthetic routes are fulfilled locally, external requests blocked and company controls instrumented. It exercises two distinct tabs, current-job detection, search, navigation, follow on and off, theme changes, an ambiguous order, loading, disconnected use, warning, settings, JSON and CSV review, archive, reload and browser restart. Popup tests open the real popup page as an extension tab. The toolbar bubble and the production site still need user-profile acceptance.
+
+Run `node tests/background.mjs` with the same arguments for a minimized, frozen and restored window. This test starts a separate headless Chrome process with its own temporary profile and private pipe. It serves only a fictional local project, blocks external resolution and checks visibility, freeze and resume events. It waits for 65 seconds frozen, then repeats for 12 seconds with the fictional header held stationary. Allow about two minutes. It never attaches to an existing browser.
 
 Run `node tests/workspace.mjs` with the same arguments to check navigation and tabs. Run `node tests/embedded.mjs` with the same arguments as the browser test for job cards, compact tabs, the Genie setting, scroll position, editing, stale changes and visual evidence. Run `node tests/look.mjs` with the same arguments for the built-in appearance controls and motion. The latter test does not load the two external scripts. The examples use synthetic job IDs.
 

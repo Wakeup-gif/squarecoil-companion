@@ -113,6 +113,17 @@ try{
   assert.equal(await dock.locator('.context b').innerText(),'900021');
   await by(dock,'Pause locally').waitFor();await live.mouse.move(65,105);
   await settled();await shot(panel,'open-job');
+  const folder=await panel.evaluate(n=>{
+    const tab=n.querySelector('.job-tab[aria-pressed=true]');
+    const back=n.querySelector('.job-tab[aria-pressed=false]');
+    const face=getComputedStyle(tab,'::before'),paper=getComputedStyle(n,'::before');
+    const seam=n.getBoundingClientRect().top+parseFloat(paper.top);
+    return {attached:tab.getBoundingClientRect().bottom-seam,
+      raised:parseFloat(face.top)<parseFloat(getComputedStyle(back,'::before').top),
+      sameColor:face.backgroundColor===paper.backgroundColor,
+      painted:paper.backgroundColor!=='rgba(0, 0, 0, 0)'};
+  });
+  assert.ok(folder.attached>=0&&folder.attached<=2&&folder.raised&&folder.sameColor&&folder.painted);
   await by(dock,'Jobs').click();
   await live.mouse.move(65,105);await settled();await shot(panel,'jobs');
   await by(dock,'View timer 900022-D2').click();

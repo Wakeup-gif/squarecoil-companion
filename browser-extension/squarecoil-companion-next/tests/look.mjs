@@ -111,7 +111,7 @@ try{
   await by(dock,'Pine').click();
   await check(()=>dock.locator('.color-drawer').evaluate(n=>n.offsetHeight>100&&!n.inert),'The custom color drawer did not open');
   await check(async()=>await live.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor)==='rgb(14, 23, 23)','Site color did not apply.');
-  await check(async()=>await panel.evaluate(n=>getComputedStyle(n).backgroundColor)==='rgb(32, 51, 51)','Pine not applied to timer.');
+  await check(async()=>await panel.evaluate(n=>getComputedStyle(n,n.querySelector(':scope > .strip')?'::before':null).backgroundColor)==='rgb(32, 51, 51)','Pine not applied to timer.');
   await panel.locator('.page').evaluate(n=>n.scrollTop=0);
   await live.waitForTimeout(320);
   await shot(panel,'appearance');
@@ -121,10 +121,10 @@ try{
   const input=dock.getByLabel('Panels hex code');
   await input.fill('#294149');
   await input.press('Tab');
-  await check(async()=>await panel.evaluate(n=>getComputedStyle(n).backgroundColor)==='rgb(41, 65, 73)','Custom panel color failed.');
+  await check(async()=>await panel.evaluate(n=>getComputedStyle(n,n.querySelector(':scope > .strip')?'::before':null).backgroundColor)==='rgb(41, 65, 73)','Custom panel color failed.');
   const second=await ctx.newPage();await second.goto(base+'/projects/demo');
   const other=second.locator('#squarecoil-companion-next').locator('.companion');
-  await check(async()=>await other.evaluate(n=>getComputedStyle(n).backgroundColor)==='rgb(41, 65, 73)','No cross-tab theme.');
+  await check(async()=>await other.evaluate(n=>getComputedStyle(n,n.querySelector(':scope > .strip')?'::before':null).backgroundColor)==='rgb(41, 65, 73)','No cross-tab theme.');
   await second.close();await live.bringToFront();await live.reload();
   await dock.getByText('Following',{exact:true}).waitFor();
   await openSettings();

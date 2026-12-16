@@ -69,9 +69,35 @@ export function fresh(f,now=Date.now()){
   return !!f?.last&&now>=f.last&&now-f.last<=lease;
 }
 
-// Only corroborated, forward, same-job observations earn time. Never count
-// the initial displayed duration, a pause, a gap, or a design-only timer.
-export function followSample(prior,signal,now){
+// This exception is for a throttled tab, never for a restart, a new
+// document, a manual hold, a contradictory clock or a foreground gap.
+export const maxBackgroundGap=12*3600000;
+const agrees=(seconds,ms)=>seconds>0&&ms>0&&Math.abs(seconds*1000-ms)<=1150;
+
+export function backgroundCheck(f,before,current,chosen){
+  if(f?.phase!=='running'||f.manual||!f.join||!f.last||!Number.isInteger(f.seconds)||
+     !current.documentId||before?.documentId!==current.documentId||
+     chosen!==current.signal||chosen?.state!=='running'||chosen.id!==f.jobId||
+     before.signal?.state!=='running'||before.signal.id!==f.jobId)return {};
+  const gap=current.at-f.last,delta=chosen.seconds-f.seconds;
+  if(gap<3500||current.at<before.at)return {};
+  // A visibility event can run before the site redraws the header.
+  // Keep the last confirmed checkpoint, never post speculative time.
+  const waiting=before.pending?.anchor===f.last?before.pending:null;
+  const hidden=!before.visible&&Math.abs(before.at-f.last)<=lease&&
+    Math.abs(before.signal.seconds-f.seconds)<=2;
+  if(!hidden&&!waiting)return {};
+  if(gap>maxBackgroundGap||delta<0||chosen.seconds<before.signal.seconds)return {missed:true};
+  if(agrees(delta,gap))return {recovered:true};
+  const since=waiting?.visibleAt??(current.visible?current.at:null);
+  if(delta*1000<gap&&(since===null||current.at-since<4000))
+    return {pending:{anchor:f.last,visibleAt:since}};
+  return {missed:true};
+}
+
+// Only corroborated forward readings earn time. An observed hidden interval
+// must pass the same elapsed-time check as a foreground tick.
+export function followSample(prior,signal,now,background=false){
   const f={...prior};
   const ok=signal?.state==='running'&&/^\d{6}$/.test(signal.id)&&Number.isInteger(signal.seconds)&&signal.seconds>=0;
   if(!ok){
@@ -85,7 +111,9 @@ export function followSample(prior,signal,now){
   const recent=same&&fresh(f,now)&&Number.isInteger(f.seconds);
   const delta=signal.seconds-f.seconds;
   const gap=now-f.last;
-  const canCount=recent&&gap>0&&delta>0&&Math.abs(delta*1000-gap)<=1150;
+  const resumed=background&&same&&prior.phase==='running'&&!prior.manual&&prior.join&&
+    gap<=maxBackgroundGap&&agrees(delta,gap);
+  const canCount=(recent&&agrees(delta,gap))||resumed;
   if(!same){delete f.manual;f.jobId=signal.id}
   if(recent&&delta===0){
     if(gap>=3500){f.phase='paused';f.join=false}
@@ -98,7 +126,7 @@ export function followSample(prior,signal,now){
   // display seconds here would split one session at each rounded tick.
   const start=prior.last;
   f.join=true;
-  return {follow:f,interval:{jobId:f.jobId,start,end:now},extend:!!prior.join};
+  return {follow:f,interval:{jobId:f.jobId,start,end:now},extend:!!prior.join,resumed};
 }
 
 export function reconcile(samples,now){

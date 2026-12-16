@@ -2,9 +2,11 @@
 
 Chrome and Edge Manifest V3 companion extension for the SquareCoil workspace.
 
-## Redesigned SquareCoil · Companion 1.6
+## Redesigned SquareCoil · Companion 1.7
 
-Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Open Job** sits beside the timer controls. The ↗ shortcut on a job tab works directly. Click a tab to preview, double-click to expand, and choose **View current** to return. **Jobs** searches known jobs. A clock without a confirmed destination shows **No link** until Companion sees the matching project. Keep backups with project links private.
+Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Minimized Chrome** can now catch up local time after the same project clock confirms the gap. Leave the signed-in tab open. A stopped, inconsistent or unconfirmed reading cannot fill in missing history. Manual mode continues from its own start time.
+
+**Folder tabs** sit above the card. The selected tab meets the panel and the running job keeps its dot. **Open Job** sits beside the timer controls. The ↗ shortcut on a job tab works directly. Click a tab to preview, double-click to expand, and choose **View current** to return. **Jobs** searches known jobs. A clock without a confirmed destination shows **No link** until Companion sees the matching project. Keep backups with project links private.
 
 **Select a job tab and click the timer** to adjust, pause, resume or restart its local stopwatch. The dock stays fixed while scrolling. The minus button folds it down to the clock. Pin up to four jobs and open known project links. The Genie launcher is hidden locally by default.
 

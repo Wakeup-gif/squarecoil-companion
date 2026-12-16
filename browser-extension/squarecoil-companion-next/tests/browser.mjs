@@ -113,7 +113,7 @@ try{
   await panel.locator('.companion').screenshot({path:resolve(evidence,'light-panel.png')});
   await byButton(panel,'Minimize').click();
   await byButton(panel,'Expand').click();
-  const bg=()=>panel.locator('.companion').evaluate(n=>getComputedStyle(n).backgroundColor);
+  const bg=()=>panel.locator('.companion').evaluate(n=>getComputedStyle(n,n.querySelector(':scope > .strip')?'::before':null).backgroundColor);
   const light=await bg();
   await first.locator('#theme').click();
   await check(async()=>(await bg())!==light,'Native theme change was not inherited.');
@@ -144,7 +144,7 @@ try{
   const popup=await ctx.newPage();
   await popup.goto('chrome-extension://'+id+'/popup.html');
   await popup.getByText('Running',{exact:true}).waitFor();
-  if(editorPath)await check(async()=>await popup.locator('#app').evaluate(n=>getComputedStyle(n).backgroundColor)==='rgb(40, 65, 63)','Popup never adopted the custom color.');
+  if(editorPath)await check(async()=>await popup.locator('#app').evaluate(n=>getComputedStyle(n,n.querySelector(':scope > .strip')?'::before':null).backgroundColor)==='rgb(40, 65, 63)','Popup never adopted the custom color.');
   const localBackup=popup.waitForEvent('download');
   await byButton(popup,'Settings').click();
   if(editorPath&&refreshPath){

@@ -75,16 +75,20 @@ setInterval(()=>chrome.runtime?.id&&chrome.runtime.sendMessage({type:'heartbeat'
 observe();
 
 // This stream is independent of the current project page and design controls.
-let sampling=false,following=true;
+let sampling=false,following=true,resample=false;
 async function sample(){
-  if(sampling||!following||!chrome.runtime?.id)return;
+  if(!following||!chrome.runtime?.id)return;
+  if(sampling){resample=true;return}
   sampling=true;
   try{
     const {state,id,seconds}=readCompany(document,location.pathname);
     const result=await chrome.runtime.sendMessage({type:'sample',visible:!document.hidden,signal:{state,id,seconds}});
     if(result?.following===false)following=false;
   }catch{/* Without samples the ledger cannot grow. */}
-  finally{sampling=false}
+  finally{
+    sampling=false;
+    if(resample){resample=false;queueMicrotask(sample)}
+  }
 }
 chrome.storage.onChanged.addListener((changes,area)=>{
   const delta=changes['companion.next.v1'];
@@ -93,7 +97,18 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   following=delta.newValue?.settings?.followClock===true;
   if(following&&!prior)sample();
 });
-document.addEventListener('visibilitychange',sample);
+function wake(){
+  sample();
+  if(document.hidden)return;
+  // Restore the local stopwatch immediately. Re-read the site after it
+  // has painted a new clock, even if the regular interval is throttled.
+  refresh();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>sample()));
+  setTimeout(sample,425);
+}
+document.addEventListener('visibilitychange',wake);
+document.addEventListener('resume',wake);
+window.addEventListener('pageshow',wake);
 // No synthetic ticks. Sample the visible counter at second resolution.
 setInterval(sample,1000);
 sample();

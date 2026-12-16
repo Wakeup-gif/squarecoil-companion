@@ -119,6 +119,11 @@ try{
   const y1=await tabY();
   await by(dock,'Close preview').click();
   assert.equal(await tabY(),y1,'Preview moved job tabs away from pointer');
+  const inset=await dock.locator('.mini').evaluate(n=>{
+    const seam=n.getBoundingClientRect().top+parseFloat(getComputedStyle(n,'::before').top);
+    return n.querySelector('.job-tab[aria-pressed=true]').getBoundingClientRect().bottom-seam;
+  });
+  assert.ok(inset>=0&&inset<=2,'The compact tabs overlap the card');
   await shot(dock.locator('.mini'),'compact');
   assert.ok(await dock.locator('.dock-name small').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Short project name clipped in the dock');
   assert.equal(await dock.locator('.job-tab').evaluateAll(ns=>new Set(ns.map(n=>n.offsetTop)).size),1);
@@ -287,11 +292,18 @@ try{
     // Resolve the actual final drop coordinates after any previous slide.
     await dock.locator('.companion').evaluate(n=>Promise.allSettled(
       n.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished)));
-    const a=await by(dock,'Preview '+from).boundingBox();
+    const origin=by(dock,'Preview '+from);
+    await origin.hover();
+    const a=await origin.boundingBox();
     const x=a.x+a.width/2,y=a.y+a.height/2;
     const b=to?await by(dock,'Preview '+to).boundingBox():null;
     await live.mouse.move(x,y);
+    assert.ok(await origin.evaluate(n=>{
+      const r=n.getBoundingClientRect();
+      return n.contains(n.getRootNode().elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),'Another control is covering the tab');
     await live.mouse.down();
+    assert.equal(await dock.locator('.job-tabs').getAttribute('data-grab'),from,'Missing pointer capture');
     await live.mouse.move(b?b.x+b.width*.25:x,b?b.y+15:y-180,{steps:12});
     await dock.locator('.drag-label').waitFor();
     if(to){

@@ -1,6 +1,6 @@
 import {directory,openLocations,rememberActiveLink} from './routes.js';
 import {applyLookPatch} from './look.js';
-import {reconcile} from './company.js';
+import {backgroundCheck,reconcile} from './company.js';
 import {observeCompany,change,cleanJob,empty,origin,stateKey} from './ledger.js';
 
 const contextKey='companion.contexts.v1';
@@ -74,19 +74,26 @@ async function remember(message,tab){
   }
 }
 const samples=async()=>(await chrome.storage.session.get(samplesKey))[samplesKey]??{};
-async function sampleClock(previous,message,tabId){
+async function sampleClock(previous,message,tabId,documentId){
   const now=Date.now(),all=await samples(),raw=message.signal??{};
   let signal={state:['conflict','out','paused'].includes(raw.state)?raw.state:'unknown'};
   if(raw.state==='running'&&/^\d{6}$/.test(raw.id)&&Number.isSafeInteger(raw.seconds)&&raw.seconds>=0&&raw.seconds<36_000_000)
     signal={state:'running',id:raw.id,seconds:raw.seconds};
-  const observation={at:now,visible:message.visible===true,signal};
+  // The sender's document identifier lives only in the browser session.
+  const before=all[tabId];
+  const observation={at:now,visible:message.visible===true,signal,documentId};
   all[tabId]=observation;
-  await chrome.storage.session.set({[samplesKey]:all});
   const selected=reconcile(Object.values(all),now);
+  const background=backgroundCheck(previous.follow,before,observation,selected);
+  if(background.pending)observation.pending=background.pending;
+  await chrome.storage.session.set({[samplesKey]:all});
+  if(background.pending)return;
+  // Never process an earlier visible observation again at a hidden tab's time.
+  if(selected.state==='running'&&selected!==signal)return;
   // An old hidden tab must not restart a job after an explicit clock-out.
   if(previous.follow?.phase==='out'&&selected.state!=='out'&&
       !Object.values(all).some(v=>v.visible&&now-v.at<4000&&v.signal.state==='running'))return;
-  let next=observeCompany(previous,selected,now);
+  let next=observeCompany(previous,selected,now,background);
   if(next.follow?.phase==='running'&&next.jobs[next.follow.jobId]?.source==='company'){
     next=rememberActiveLink(next,openLocations(Object.entries(await contexts()),tabId));
   }
@@ -120,7 +127,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     }
     if(message.type==='sample'){
       if(!live||sender.tab?.id==null)throw Error('Missing SquareCoil tab.');
-      if(previous.settings.followClock)await sampleClock(previous,message,sender.tab.id);
+      if(previous.settings.followClock)await sampleClock(previous,message,sender.tab.id,sender.documentId);
       return {following:previous.settings.followClock===true};
     }
     if(message.type==='heartbeat'){

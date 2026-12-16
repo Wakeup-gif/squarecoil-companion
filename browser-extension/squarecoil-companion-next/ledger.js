@@ -478,19 +478,21 @@ export function jobTime(totals,id,period='today'){
   return (totals.byJob[id]?.[period]??0)+(totals.byOrder[id]?.[period]??0);
 }
 
-// The automatic ledger is closed at the most recent confirmed tick, even
-// during a running shift. It can never accrue overnight or between samples.
-export function observeCompany(previous,signal,now=Date.now()){
+// Every automatic interval ends at an observed reading, even across a
+// background suspension. Never extrapolate from computer time alone.
+export function observeCompany(previous,signal,now=Date.now(),background={}){
   if(!previous.settings.followClock||previous.active)return previous;
   const old=previous.follow;
-  const {follow,interval,extend}=followSample(old,signal,now);
+  const {follow,interval,extend,resumed}=followSample(old,signal,now,background.recovered===true);
+  if(background.missed&&old?.last)follow.gapAt=now;
+  if(old?.jobId!==follow.jobId||follow.phase==='out')delete follow.gapAt;
   // A local hold can keep the tag, but only if the first post-resume
   // sample still agrees with the same fresh, uninterrupted site clock.
   const resume=old?.resumeTag;
   const continuous=resume&&fresh(resume,now)&&follow.phase==='checking'&&
     follow.seconds>=resume.seconds&&Math.abs((follow.seconds-resume.seconds)*1000-(now-resume.last))<=1150;
   delete follow.resumeTag;
-  if(old?.jobId!==follow.jobId||(!fresh(old,now)&&!continuous)||['out','unknown','conflict','full'].includes(follow.phase)||
+  if(old?.jobId!==follow.jobId||(!fresh(old,now)&&!continuous&&!resumed)||['out','unknown','conflict','full'].includes(follow.phase)||
     (follow.phase==='checking'&&old?.phase!=='manual'&&old?.last!==undefined)){
     delete follow.orderId;delete follow.cuts;
   }
