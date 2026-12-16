@@ -1,3 +1,4 @@
+import {directory,openLocations,rememberActiveLink} from './routes.js';
 import {applyLookPatch} from './look.js';
 import {reconcile} from './company.js';
 import {observeCompany,change,cleanJob,empty,origin,stateKey} from './ledger.js';
@@ -59,7 +60,7 @@ async function remember(message,tab){
     ['canvas','surface','raised','field','selection','ink','muted','line','accent','onAccent','font','scheme','outlined','layoutExternal','colorsExternal'].includes(key)&&
     (typeof value==='boolean'||typeof value==='string'&&value.length<=160)));
   const known=message.context??{};
-  const update={job:cleanJob(known.job),jobs:(Array.isArray(known.jobs)?known.jobs.slice(0,100):[]).map(cleanJob).filter(Boolean),
+  const update={job:cleanJob(known.job),project:cleanJob(known.project),jobs:(Array.isArray(known.jobs)?known.jobs.slice(0,100):[]).map(cleanJob).filter(Boolean),
     company:typeof known.company==='string'?known.company.slice(0,80):'unknown',
     design:typeof known.design==='string'?known.design.slice(0,80):'unknown',ready:known.ready===true,
     ambiguous:known.ambiguous===true,theme,updatedAt:Date.now()};
@@ -86,6 +87,9 @@ async function sampleClock(previous,message,tabId){
   if(previous.follow?.phase==='out'&&selected.state!=='out'&&
       !Object.values(all).some(v=>v.visible&&now-v.at<4000&&v.signal.state==='running'))return;
   let next=observeCompany(previous,selected,now);
+  if(next.follow?.phase==='running'&&next.jobs[next.follow.jobId]?.source==='company'){
+    next=rememberActiveLink(next,openLocations(Object.entries(await contexts()),tabId));
+  }
   if(next!==previous)await chrome.storage.local.set({[stateKey]:next});
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
@@ -135,18 +139,24 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     }
     const openJobs=[...open.values()];
     const runningOrders=[...new Set(ordered.map(([,c])=>c).filter(c=>c.ready&&c.job?.id.includes('-D')&&/^Pause(?: timer)? · Stop/i.test(c.design)).map(c=>c.job.id))];
-    const response=state=>({state,context,openJobs,runningOrders});
-    const jobById=id=>[context.job,...openJobs,...context.jobs,...Object.values(previous.jobs)].find(j=>j&&j.id===id);
+    const locations=openLocations(ordered,active?.id);
+    const response=state=>({state,context,openJobs,runningOrders,locations});
+    const known=()=>directory(response(previous));
+    const jobById=id=>known().get(id);
     if(message.type==='read')return response(previous);
     if(message.type==='navigate'){
-      const job=cleanJob(jobById(message.id));
-      if(!job?.url)throw Error('No verified project link is available.');
-      const target=open.get(job.id);
+      const entry=jobById(message.id);
+      const job=cleanJob(entry);
+      if(entry?.unresolved||!job?.url||message.url!==job.url)
+        throw Error('The job link changed. Check the selected job and try again.');
+      const target=locations.routes.find(j=>j.id===job.id);
       if(target){
         const t=await chrome.tabs.get(target.tabId);
         if(t.windowId===active?.windowId){
-          await chrome.tabs.update(t.id,{active:true});
-          return response(previous);
+          if(t.status==='loading'||t.discarded)throw Error('The project page is loading. Try again in a moment.');
+          const here=t.id===active.id;
+          if(!here)await chrome.tabs.update(t.id,{active:true});
+          return {...response(previous),here};
         }
       }
       await chrome.tabs.create({url:job.url});
@@ -160,12 +170,11 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(message.type==='compact'||message.type==='show-dock')action.value=message.value===true;
     if(['tab-open','tab-close','tab-move'].includes(message.type)){
       if(!Array.isArray(message.ids)||message.ids.length>10000)throw Error('Invalid tab list.');
-      const available=new Map();
-      for(const j of [context.job,...openJobs,...context.jobs,...Object.values(previous.jobs)])
-        if(j&&!available.has(j.id))available.set(j.id,j);
+      const available=known();
       action.job=available.get(message.id);
       action.visible=message.ids.map(k=>available.get(k));
       action.to=message.to;
+      if(message.type==='tab-open'&&message.undo===true)action.undo=true;
     }
     if(message.type==='tag'){
       if(!live||!context.ready||context.ambiguous||context.job?.id!==message.id||

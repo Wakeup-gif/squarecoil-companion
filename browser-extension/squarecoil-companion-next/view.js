@@ -4,7 +4,7 @@ import {fresh,readCompany} from './company.js';
 import {visibleClocks} from './site.js';
 import {jobTime,importCsv,backupOf,csvOf,timerValue,stateKey,summary} from './ledger.js';
 
-import {el,button,glyph,fmt,short,describe,write,icon,jobTabs,timeButton,editor,picker} from './timer-ui.js';
+import {el,button,glyph,fmt,short,describe,write,icon,jobTabs,timeButton,editor,picker,tabScroller} from './timer-ui.js';
 export {icon};
 function download(name,text,type){
   const url=URL.createObjectURL(new Blob([text],{type}));
@@ -71,9 +71,16 @@ export function mount(root,{panel=false,syncPage}={}){
     }
     send('set-timer',{mode,ms,id,revision});
   }
+  let releaseStrip,previousTap;
+  function expandTab(id,at){
+    if(previousTap?.id===id&&at-previousTap.at>=0&&at-previousTap.at<350){
+      previousTap=null;selected=id;setCompact(false);return true;
+    }
+    previousTap={id,at};return false;
+  }
   function choose(id){
     const previous=selected;
-    selected=id;render();
+    selected=id;section='Timer';render();
     const focused=[...root.querySelectorAll('.job-tab')].find(n=>n.getAttribute('aria-label')==='Preview '+(id||previous));
     focused?.focus({preventScroll:true});
   }
@@ -107,6 +114,15 @@ export function mount(root,{panel=false,syncPage}={}){
       if(result?.error)throw Error(result.error);
       if(!result?.state)throw Error('Reload the page to reconnect Companion.');
       if(data&&result.state.revision<data.state.revision)return;
+      if(type==='navigate'){
+        if(result.here){
+          const tip=el('div','Already on this job','job-feedback');
+          tip.setAttribute('role','status');
+          root.querySelector('.job-feedback')?.remove();root.append(tip);
+          setTimeout(()=>tip.remove(),1900);
+        }
+        return;
+      }
       const {theme,updatedAt,...rest}=result.context??{};
       if(panel){
         const placed=syncPage?.(result);
@@ -119,7 +135,7 @@ export function mount(root,{panel=false,syncPage}={}){
         requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.add('surface-ready')));
       root.classList.toggle('still',result.state.appearance?.motion===false);
       syncWebsite?.(result.state.appearance,theme);
-      if(type==='tab-open'){picking=false;selected=props.id}
+      if(type==='tab-open'){picking=false;selected=props.id;section='Timer'}
       if(type==='tab-close'&&selected===props.id)selected='';
       if(type==='show-dock')draft=null;
       if((editingTimer||picking)&&read&&data&&result.state.settings.pinPanel===data.state.settings.pinPanel){
@@ -129,7 +145,7 @@ export function mount(root,{panel=false,syncPage}={}){
       if(type==='set-timer'||type==='follow-again'){
         editingTimer=null;selected='';section='Timer';
       }
-      const next=JSON.stringify([result.state.revision,rest,result.openJobs,result.runningOrders,attached]);
+      const next=JSON.stringify([result.state.revision,rest,result.openJobs,result.runningOrders,result.locations,attached]);
       // A write and its storage notification can arrive in either order.
       // Paint each layout only once so the second reply cannot cancel the motion.
       if(data&&signature===next&&(read||['tab-close','tab-move','compact','show-dock'].includes(type))){
@@ -166,6 +182,7 @@ export function mount(root,{panel=false,syncPage}={}){
     }
   }
   function paint(){
+    releaseStrip?.();releaseStrip=null;
     syncWebsite=null;
     const samePage=root.querySelector('nav button[aria-pressed=true]')?.textContent===section;
     const pageY=samePage?root.querySelector('.page')?.scrollTop??0:0;
@@ -192,7 +209,7 @@ export function mount(root,{panel=false,syncPage}={}){
       if(error)root.append(el('p',error,'notice'));
       return;
     }
-    const tabs=jobTabs(data,selected,choose,send);
+    const tabs=jobTabs(data,selected,choose,send,expandTab);
     selected=tabs.selected;
     if(picking){
       root.append(picker(tabs,s.closedTabs??[],(id,exists)=>{
@@ -212,7 +229,7 @@ export function mount(root,{panel=false,syncPage}={}){
     const quickType=auto?(running?'hold':'release'):(running?'pause':'resume');
     const canToggle=a&&(!auto||(fresh(a)&&(running||a?.phase==='manual')));
     const launchSearch=async()=>{
-      await setCompact(false);root.querySelector('input[type=search]')?.focus({preventScroll:true});
+      await setCompact(false,'Jobs');root.querySelector('input[type=search]')?.focus({preventScroll:true});
     };
     const openAppearance=async()=>{
       await setCompact(false,'Settings');
@@ -225,13 +242,26 @@ export function mount(root,{panel=false,syncPage}={}){
     const follow=()=>send('follow-again');
     const tools=el('div',undefined,'dock-actions');
     const compactTime=subject?timeButton(subject,openEdit,'mini-time'):null;
-    const projectName=focus?.source==='company'&&c?.job?.id?.split('-')[0]===subject?
-      describe(c.job):describe(focus);
-    if((collapsed&&!tucked)||(!collapsed&&section==='Timer')){
+    const projectName=describe(focus);
+    const canOpen=!!focus?.url&&!focus.unresolved;
+    const openJob=()=>{
+      const n=button(canOpen?'Open Job':'No link',()=>send('navigate',{id:subject,url:focus.url}),'open-job');
+      n.prepend(icon('open'));n.disabled=!canOpen;
+      n.title=canOpen?'Open '+subject+' in SquareCoil':focus?.unresolved?'Multiple project pages disagree.':'Open this project in SquareCoil once to connect it.';
+      return n;
+    };
+    if((collapsed&&!tucked)||(!collapsed&&['Timer','Jobs'].includes(section))){
       const strip=el('div',undefined,'strip');
       strip.append(tabs.list,glyph('plus','Add job tab',()=>pick(true),'icon add-tab'),
         glyph('palette','Website appearance',openAppearance,'icon color-tools'));
+      const closed=s.lastDismissed?.id;
+      if(closed&&closed===s.closedTabs?.[0]){
+        const undo=button('Undo',()=>send('tab-open',{id:closed,ids:tabs.ids,undo:true}),'undo-tab');
+        undo.prepend(icon('undo'));undo.title='Reopen '+closed;
+        undo.setAttribute('aria-label','Undo close '+closed);tabs.list.after(undo);
+      }
       root.append(strip);
+      releaseStrip=tabScroller(tabs.list,strip);
       const chosen=tabs.list.querySelector('[aria-pressed=true]')?.parentElement;
       tabs.list.scrollLeft=stripX;
       if(chosen&&chosen.offsetLeft+chosen.offsetWidth>tabs.list.clientWidth+stripX)
@@ -243,14 +273,19 @@ export function mount(root,{panel=false,syncPage}={}){
         const label=el('div',undefined,'dock-name');
         label.append(el('strong',subject||'Job timer'),el('small',projectName||'SquareCoil Companion'));
         label.title=projectName||subject||'Companion';
-        header.append(icon('clock'),label);
+        header.append(label);
       }
       if(compactTime)header.append(compactTime.node);
+      if(!tucked&&subject)header.append(openJob());
       if(!tucked){
         if(viewing){
           const back=glyph('back','Close preview',()=>choose(''));
           if(!auto)tools.append(glyph('play','Switch locally',()=>send('start',{id:subject})));
-          else if(focus?.url)tools.append(glyph('open','Go to '+subject,()=>send('navigate',{id:subject})));
+          if(a?.jobId){
+            back.append(el('span',a.jobId));
+            back.title='View current job '+a.jobId;
+            back.classList.add('return-job');
+          }
           tools.append(back);
         }else{
           header.append(status);
@@ -279,16 +314,15 @@ export function mount(root,{panel=false,syncPage}={}){
     const brand=el('div',undefined,'brand');
     brand.append(el('small','SquareCoil Companion'),el('strong','Job timer'));
     header.append(icon('clock'),brand);
-    if(viewing&&a?.jobId)header.append(el('small','Active '+a.jobId,'actual-job'));
     header.append(status);
     if(!auto)header.append(button('Follow',follow,'follow-again'));
     if(panel)header.append(glyph('minimize','Minimize',()=>setCompact(true)),glyph('close','Hide timer panel',hide));
     else if(!s.settings.pinPanel)header.append(button('Show timer',()=>send('show-dock',{value:true}),'primary'));
     root.append(header);
     const nav=el('nav');nav.setAttribute('aria-label','Companion');
-    for(const page of ['Timer','History','Settings']){
-      const n=button(page,()=>{section=page;error=notice='';render()});
-      n.prepend(icon(page==='Timer'?'clock':page));
+    for(const page of ['Timer','Jobs','History','Settings']){
+      const n=button(page,()=>{section=page;error=notice='';render();if(page==='Jobs')root.querySelector('input[type=search]')?.focus({preventScroll:true})});
+      n.prepend(icon(page==='Timer'?'clock':page==='Jobs'?'jobs':page));
       n.setAttribute('aria-pressed',String(section===page));nav.append(n);
     }
     root.append(nav);
@@ -298,13 +332,6 @@ export function mount(root,{panel=false,syncPage}={}){
       body.append(message);
     }
     if(section==='Timer'){
-      const jobs=new Map();
-      const saved=Object.values(s.jobs).reverse();
-      if(auto)saved.sort((a,b)=>Number(b.id===s.follow?.jobId)-Number(a.id===s.follow?.jobId));
-      for(const j of [c?.job,...data.openJobs,...(c?.jobs??[]),...saved]){
-        if(j&&!jobs.has(j.id))jobs.set(j.id,j);
-      }
-
       const card=el('section',undefined,'hero');
       const info=el('div',undefined,'context');
       info.append(el('b',subject??(auto?'Company clock':'Local timer')),
@@ -318,13 +345,13 @@ export function mount(root,{panel=false,syncPage}={}){
       };
       if(viewing){
         if(!auto)action(a?'Switch locally':'Track locally','start','play');
-        else if(focus?.url)action('Open project','navigate','open');
       }else if(auto){
         if(running)action('Pause locally','hold','pause');
         else if(a?.phase==='manual'&&fresh(a))action('Resume locally','release','play');
       }else if(a){action(running?'Pause':'Resume',running?'pause':'resume',running?'pause':'play');action('Stop','stop','stop','secondary')}
       else action('Start local timer','start','play');
       if(subject){
+        actions.append(openJob());
         const reset=button('Restart',()=>openEdit(subject,true),'secondary');
         reset.prepend(icon('restart'));actions.append(reset);
       }
@@ -339,58 +366,36 @@ export function mount(root,{panel=false,syncPage}={}){
       const titleRow=el('div',undefined,'timer-title');
       titleRow.append(info,tabs.tools);
       const caption=el('small',s.timers?.[subject]?'Adjusted stopwatch':viewing?'Selected timer':'Tracked today','duration-title');
-      card.append(titleRow,caption,amount?.node??el('div','00:00:00','elapsed'),meter,warning,actions);
+      const jobSummary=el('div',undefined,'job-summary'),watch=el('div');
+      watch.append(caption,amount?.node??el('div','00:00:00','elapsed'));
+      const jobWeek=el('strong',''),weekCol=el('div',undefined,'job-week');
+      weekCol.append(el('small','Job this week'),jobWeek);
+      weekCol.hidden=!subject;
+      jobSummary.append(watch,weekCol);
+      card.append(titleRow,jobSummary,meter,warning,actions);
+      if(subject&&!canOpen)card.append(el('p',focus?.unresolved?'Two open pages disagree on this job link.':'Open this project in SquareCoil once to connect its link.','missing-link'));
+      let currentTime;
+      if(viewing&&a?.jobId){
+        const bar=el('div',undefined,'current-strip');
+        const jump=button('View current',()=>choose(''),'back-current');
+        jump.prepend(icon('back'));jump.setAttribute('aria-label','Close preview');
+        currentTime=el('strong','');
+        bar.append(el('span',running?'Working now':'Current timer'),el('b',a.jobId,'actual-job'),currentTime,jump);
+        body.append(bar);
+      }
       body.append(card,stats);
       const caution=el('p','','notice');caution.hidden=true;
       if(auto)body.append(caution);
       if(a?.recovered)body.append(el('p','Chrome restarted. Paused at the last saved check.','notice'));
       if(!auto&&!c?.ready)body.append(el('p',c?.theme&&panel?'Waiting for SquareCoil…':'SquareCoil disconnected. Local jobs still work.','notice'));
-      else if(!auto&&c?.ambiguous)body.append(el('p','No single order identified. Choose a job below.','notice'));
-      const searchBar=el('div',undefined,'search');
-      const search=el('input');search.type='search';search.placeholder='Find job by name or number';search.value=query;search.setAttribute('aria-label','Find job');
-      searchBar.append(icon('search'),search);
-      const results=el('div',undefined,'job-list');
-      if(auto)results.classList.add('follow-jobs');
-      const openIds=new Set(data.openJobs.map(j=>j.id));
-      const clocks=new Map();
-      const updateJobs=()=>{
-        results.replaceChildren();clocks.clear();
-        const filtered=[...jobs.values()].filter(j=>(j.id+' '+j.label).toLowerCase().includes(query.trim().toLowerCase()));
-        let count=0;
-        for(const j of filtered.slice(0,limit)){
-          if(count===0||openIds.has(filtered[count-1]?.id)!==openIds.has(j.id))
-            results.append(el('h3',openIds.has(j.id)?'Open tabs':'Other jobs'));
-          count++;
-          const row=el('div',undefined,'job'+(j.id===a?.jobId?' current':''));
-          const label=el('div',undefined,'job-name');
-          label.append(el('b',j.id),el('small',describe(j)||'Project detail'));
-          label.title=j.label;
-          const time=el('span','','time');clocks.set(j.id,time);
-          const track=button(j.id===a?.jobId?'Current':a?'Switch':'Track',()=>send('start',{id:j.id}),'track');
-          track.disabled=j.id===a?.jobId;
-          const open=button('',()=>send('navigate',{id:j.id}),'icon');
-          open.append(icon('open'));open.setAttribute('aria-label','Open '+j.id);open.title='Go to project';
-          row.append(label,time);
-          const pinned=(s.pins??[]).includes(j.id);
-          const pin=glyph('pin',(pinned?'Unpin ':'Pin ')+j.id,()=>send(pinned?'unpin':'pin',{id:j.id}));
-          pin.classList.toggle('pinned',pinned);row.append(pin);
-          if(!auto)row.append(track);
-          if(j.url)row.append(open);
-          results.append(row);
-        }
-        if(filtered.length>limit)results.append(button('Show more',()=>{limit+=25;updateJobs()},'more'));
-        if(!count)results.append(el('p',jobs.size?'No matching jobs':'Open a SquareCoil project to begin.','empty'));
-        tick();
-      };
-      search.addEventListener('input',()=>{query=search.value;limit=25;updateJobs()});
-      body.append(searchBar,results);
+      else if(!auto&&c?.ambiguous)body.append(el('p','No single order identified. Select a job in Jobs.','notice'));
       const seen=el('div',undefined,'site-state');
       let readout;
       const compare=el('div',undefined,'comparison');compare.hidden=true;
       if(auto&&c?.ready){
         const totalsLine=el('small'),orderLine=el('small');
-        body.insertBefore(compare,searchBar);
-        seen.classList.add('company-state');seen.append(totalsLine,orderLine);body.insertBefore(seen,searchBar);
+        body.append(compare);
+        seen.classList.add('company-state');seen.append(totalsLine,orderLine);body.append(seen);
         readout=async()=>{
           if(!seen.isConnected||root.hidden||document.hidden)return;
           const seq=++readouts;
@@ -440,6 +445,8 @@ export function mount(root,{panel=false,syncPage}={}){
         const now=Date.now(),totals=summary(s,now);
         tabs.update(totals);
         const today=jobTime(totals,focus?.id);
+        write(jobWeek,fmt(jobTime(totals,subject,'week')));
+        if(currentTime)write(currentTime,fmt(timerValue(s,a.jobId,now,totals)));
         amount?.update(timerValue(s,subject,now,totals));
         [today,totals.daily,totals.weekly].forEach((ms,i)=>write(cells[i],short(ms)));
         if(auto){
@@ -458,6 +465,59 @@ export function mount(root,{panel=false,syncPage}={}){
         meter.value=today;meter.title=short(today)+' of '+s.settings.warnMinutes+' min';
         warning.hidden=!threshold||today<threshold;
         card.classList.toggle('over',!warning.hidden);
+      };
+      tick();
+    }else if(section==='Jobs'){
+      const jobs=tabs.jobs;
+      const searchBar=el('div',undefined,'search');
+      const search=el('input');search.type='search';search.placeholder='Find job by name or number';search.value=query;search.setAttribute('aria-label','Find job');
+      searchBar.append(icon('search'),search);
+      const results=el('div',undefined,'job-list');
+      if(auto)results.classList.add('follow-jobs');
+      const openIds=new Set(data.locations.routes.map(j=>j.id));
+      const clocks=new Map();
+      const updateJobs=()=>{
+        results.replaceChildren();clocks.clear();
+        const filtered=[...jobs.values()].filter(j=>(j.id+' '+j.label).toLowerCase().includes(query.trim().toLowerCase()))
+          .sort((x,y)=>Number(openIds.has(y.id))-Number(openIds.has(x.id)));
+        let count=0;
+        for(const j of filtered.slice(0,limit)){
+          if(count===0||openIds.has(filtered[count-1]?.id)!==openIds.has(j.id))
+            results.append(el('h3',openIds.has(j.id)?'Open tabs':'Other jobs'));
+          count++;
+          const row=el('div',undefined,'job'+(j.id===a?.jobId?' current':''));
+          const label=button('',()=>tabs.ids.includes(j.id)?choose(j.id):send('tab-open',{id:j.id,ids:tabs.ids}),'job-name');
+          label.setAttribute('aria-label','View timer '+j.id);
+          label.append(el('b',j.id),el('small',describe(j)||'Project detail'));
+          label.title='View timer · '+j.label;
+          const time=el('span','','time');clocks.set(j.id,time);
+          const track=button(j.id===a?.jobId?'Current':a?'Switch':'Track',()=>send('start',{id:j.id}),'track');
+          track.disabled=j.id===a?.jobId;
+          const open=button('Open',()=>send('navigate',{id:j.id,url:j.url}),'job-open');
+          open.append(icon('open'));open.setAttribute('aria-label','Open '+j.id);open.title='Go to project';
+          row.append(label,time);
+          const pinned=(s.pins??[]).includes(j.id);
+          const pin=glyph('pin',(pinned?'Unpin ':'Pin ')+j.id,()=>send(pinned?'unpin':'pin',{id:j.id}));
+          pin.classList.toggle('pinned',pinned);row.append(pin);
+          if(!auto)row.append(track);
+          if(j.url&&!j.unresolved)row.append(open);
+          else row.append(el('small','No link','row-no-link'));
+          results.append(row);
+        }
+        if(filtered.length>limit)results.append(button('Show more',()=>{limit+=25;updateJobs()},'more'));
+        if(!count)results.append(el('p',jobs.size?'No matching jobs':'Open a SquareCoil project to begin.','empty'));
+        tick();
+      };
+      search.addEventListener('input',()=>{query=search.value;limit=25;updateJobs()});
+      search.addEventListener('keydown',e=>{
+        if(e.key==='Escape'){
+          if(!search.value){e.preventDefault();section='Timer';render()}
+        }else if(e.key==='ArrowDown'){e.preventDefault();results.querySelector('button')?.focus()}
+      });
+      body.append(searchBar,results);
+      tick=()=>{
+        const totals=summary(s),threshold=s.settings.warnMinutes*60000;
+        tabs.update(totals);
         for(const [id,n] of clocks){
           const ms=jobTime(totals,id);
           write(n,short(ms));n.classList.toggle('over',!!threshold&&ms>=threshold);
@@ -466,6 +526,12 @@ export function mount(root,{panel=false,syncPage}={}){
       };
       updateJobs();
     }else if(section==='History'){
+      const historyJob=id=>{
+        const j=tabs.jobs.get(id);
+        if(!j?.url||j.unresolved)return el('span',id);
+        const jump=button(id,()=>send('navigate',{id,url:j.url}),'history-jump');
+        jump.append(icon('open'));jump.title='Open job '+id;return jump;
+      };
       const head=el('div',undefined,'row');
       head.append(el('h2','Time by job'),button('Save CSV',()=>download('sessions.csv',csvOf(s),'text/csv')));
       const grid=el('div',undefined,'ledger');
@@ -475,7 +541,7 @@ export function mount(root,{panel=false,syncPage}={}){
       for(const entry of s.sessions.slice(-limit).reverse()){
         const line=el('div',undefined,'row');
         const when=new Date(entry.start).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-        line.append(el('b',entry.orderId??entry.jobId),el('small',when),el('span',fmt(entry.end-entry.start)));
+        line.append(historyJob(entry.orderId??entry.jobId),el('small',when),el('span',fmt(entry.end-entry.start)));
         line.title=(entry.orderId?'Part of '+entry.jobId+' · ':'')+new Date(entry.start).toLocaleString()+' – '+new Date(entry.end).toLocaleString();
         history.append(line);
       }
@@ -490,7 +556,7 @@ export function mount(root,{panel=false,syncPage}={}){
         prev=JSON.stringify(rows);grid.replaceChildren();
         for(const values of [['Job','Today','This week'],...rows]){
           const line=el('div',undefined,'row');
-          for(const value of values)line.append(el('span',value));
+          line.append(historyJob(values[0]),el('span',values[1]),el('span',values[2]));
           grid.append(line);
         }
       };tick();

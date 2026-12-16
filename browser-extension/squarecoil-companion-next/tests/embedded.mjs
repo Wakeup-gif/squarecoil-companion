@@ -89,6 +89,7 @@ try{
   await card.getByText('Following',{exact:true}).waitFor();
   await by(card,'My jobs').click();
   await dock.locator('.hero').waitFor();
+  await by(dock,'Jobs').click();
   await by(dock,'Pin 900021-D2').click();
   await by(dock,'Unpin 900021-D2').waitFor();
   await live.evaluate(()=>{
@@ -109,7 +110,7 @@ try{
   await by(dock,'Move tab left').click();
   await check(async()=>(await ids())[1]==='900022','Move did not stick');
   assert.equal(await dock.locator('.context b').innerText(),'900022');
-  assert.equal(await dock.locator('.actual-job').innerText(),'Active 900021');
+  assert.equal(await dock.locator('.actual-job').innerText(),'900021');
   await by(dock,'Minimize').click();
   await dock.locator('.mini').waitFor();
   await live.waitForTimeout(300);
@@ -119,6 +120,7 @@ try{
   await by(dock,'Close preview').click();
   assert.equal(await tabY(),y1,'Preview moved job tabs away from pointer');
   await shot(dock.locator('.mini'),'compact');
+  assert.ok(await dock.locator('.dock-name small').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Short project name clipped in the dock');
   assert.equal(await dock.locator('.job-tab').evaluateAll(ns=>new Set(ns.map(n=>n.offsetTop)).size),1);
   await by(dock,'Find a job').click();
   await dock.getByLabel('Find job').fill('Studio');

@@ -1,3 +1,4 @@
+import {headingLink} from './routes.js';
 import {cleanJob,origin,siteUrl} from './ledger.js';
 
 const display=/\b\d{4,12}-(?:D|WO)\d{1,8}\b/gi;
@@ -30,13 +31,15 @@ export function inspectSite(doc,href){
   const titles=headings.filter(n=>n.matches('h1,[aria-level="1"]'));
   const title=titles.length===1?titles[0]:null;
   const parts=title?visible(title,':scope > span').map(txt):[];
-  const project=parts.map(x=>projectDisplay.exec(x)?.[1]).find(Boolean)??projectDisplay.exec(txt(title))?.[1];
+  const titleIds=parts.map(x=>projectDisplay.exec(x)?.[1]).filter(Boolean);
+  if(!titleIds.length&&title&&projectDisplay.test(txt(title)))titleIds.push(projectDisplay.exec(txt(title))[1]);
+  const project=titleIds.length===1?titleIds[0]:undefined;
   const name=(parts.length>1?parts.filter(x=>x!==project).join(' '):txt(title).replace(projectDisplay,'')).replace(/^\s*[-·–—:]\s*/,'').trim();
   const markers=visible(main,'[role="region"] p').filter(n=>/^design order$/i.test(txt(n)));
   const pane=markers.length===1?markers[0].closest('[role="region"]'):null;
   const candidates=pane?visible(pane,'h2,[role="heading"]'):headings.filter(n=>/^(?:(?:design|work) order\s*#?\s*)?\d{4,12}-(?:D|WO)\d+\b/i.test(txt(n)));
   const matches=candidates.flatMap(n=>ids(txt(n)));
-  const conflict=markers.length>1||titles.length>1||matches.length>1||
+  const conflict=titleIds.length>1||markers.length>1||titles.length>1||matches.length>1||
     (markers.length===1&&(matches.length!==1||!matches[0].includes('-D')))||
     (project&&matches.length===1&&!matches[0].startsWith(project+'-'));
   // Never promote a collapsed or unresolved order to its parent project.
@@ -73,7 +76,7 @@ export function inspectSite(doc,href){
       }else if(!stop.length&&explicit.length===1)design=explicit[0];
     }
   }
-  return {job,jobs:[...jobs.values()],ready:true,company,design,ambiguous:conflict||unresolved};
+  return {job,project:scoped?headingLink(href,titleIds,name,conflict||unresolved):null,jobs:[...jobs.values()],ready:true,company,design,ambiguous:conflict||unresolved};
 }
 
 // A displayed duration is evidence about that label alone. Never use it

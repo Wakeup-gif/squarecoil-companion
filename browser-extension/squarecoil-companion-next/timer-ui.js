@@ -1,3 +1,4 @@
+import {directory} from './routes.js';
 import {timerValue,parseTimer,jobTime} from './ledger.js';
 import {fresh} from './company.js';
 
@@ -36,7 +37,7 @@ export function icon(name){
     restart:'M3 11a9 9 0 1 1 2.5 8M3 5v6h6M12 7v5l3 2',
     fold:'M5 12h14',restore:'M4 5h16v14H4zM4 10h16',
     search:'M16 16l5 5 M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
-    open:'M7 17 17 7M7 7h10v10',pause:'M8 5v14 M16 5v14',stop:'M6 6h12v12H6z',play:'M7 5v14l12-7z',
+    open:'M13 4h7v7m0-7L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4',undo:'M9 5l-5 5 5 5M4 10h11a5 5 0 0 1 0 10h-2',pause:'M8 5v14 M16 5v14',stop:'M6 6h12v12H6z',play:'M7 5v14l12-7z',
   };
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
@@ -157,13 +158,10 @@ export function picker(tabs,closed,open,cancel){
   return box;
 }
 
-export function jobTabs(data,selected,choose,send){
+export function jobTabs(data,selected,choose,send,expandTab){
   const {state:s,openJobs,context:c}=data;
   const active=s.settings.followClock?s.follow?.jobId:s.active?.jobId;
-  const pins=s.pins??[],jobs=new Map();
-  for(const j of [c?.job,...openJobs,...c?.jobs??[],...Object.values(s.jobs)]){
-    if(j&&!jobs.has(j.id))jobs.set(j.id,j);
-  }
+  const pins=s.pins??[],jobs=directory(data);
   const closed=new Set(s.closedTabs??[]);
   const initial=[active,...pins,c?.job?.id,...openJobs.map(j=>j.id),
     ...s.sessions.slice(-20).reverse().map(v=>v.orderId??v.jobId)];
@@ -181,7 +179,7 @@ export function jobTabs(data,selected,choose,send){
     tab.setAttribute('aria-label','Preview '+id);
     tab.setAttribute('aria-pressed',String(shown===id));
     tab.classList.toggle('is-current',id===active);
-    tab.title=(describe(j)||id)+' · View this timer';
+    tab.title=(describe(j)||id)+' · Preview · Double-click for details';
     const name=el('span',id);
     if(pins.includes(id))name.append(icon('pin'));
     const time=el('small','');
@@ -193,6 +191,14 @@ export function jobTabs(data,selected,choose,send){
     x.title='Close '+id+' · Timing continues';
     slots.push(slot);
     attachDrag(tab,list,slots,id,move,close);
+    // The strip is repainted on a preview change, so the two releases can
+    // land on different nodes. Track their identity at the dock level.
+    tab.addEventListener('click',e=>{
+      if(e.isTrusted&&e.detail>0&&expandTab(id,e.timeStamp)){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true);
+
     tab.addEventListener('keydown',e=>{
       if(e.key==='Delete'){e.preventDefault();close();return}
       if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
@@ -207,6 +213,11 @@ export function jobTabs(data,selected,choose,send){
       slots[target].querySelector('.job-tab').focus();
     });
     slot.append(tab,x);
+    if(j.url&&!j.unresolved){
+      const jump=glyph('open','Open job '+id,()=>send('navigate',{id,url:j.url}),'icon tab-open');
+      jump.title='Open job '+id+' in SquareCoil';
+      slot.append(jump);
+    }
     list.append(slot);
   }
   if(!ids.length)list.append(el('small','No open tabs','no-tabs'));
@@ -226,8 +237,8 @@ export function jobTabs(data,selected,choose,send){
       earlier.disabled=idx===0;later.disabled=idx===pins.length-1;
       tools.append(earlier,later);
     }
-    if(j.url)tools.append(glyph('open','Go to '+j.id,act('navigate')));
-    tools.append(glyph('back','Close preview',()=>choose('')));
+
+    if(selected===active||!active)tools.append(glyph('back','Close preview',()=>choose('')));
   }
   return {list,tools,ids,selected,shown,job:jobs.get(shown),active,jobs,update(totals){
     for(const [id,n] of clocks){
@@ -306,4 +317,42 @@ export function editor(s,edit,commit,cancel){
   wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();cancel()}});
   queueMicrotask(()=>{field.focus({preventScroll:true});field.select()});
   return wrap;
+}
+
+export function tabScroller(list,strip){
+  const prev=glyph('left','Previous job tabs',()=>step(-1),'icon tab-cycle');
+  const next=glyph('right','Next job tabs',()=>step(1),'icon tab-cycle');
+  const step=way=>{
+    const instant=strip.closest('.still')||matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const item=list.querySelector('.tab-slot');
+    if(!item)return;
+    const stride=item.getBoundingClientRect().width+parseFloat(getComputedStyle(list).columnGap);
+    list.scrollBy({left:way*stride,behavior:instant?'instant':'smooth'});
+  };
+  prev.hidden=next.hidden=true;
+  list.before(prev);list.after(next);
+  const edges=()=>{
+    prev.disabled=list.scrollLeft<1;
+    next.disabled=list.scrollLeft+list.clientWidth>=list.scrollWidth-1;
+  };
+  const measure=()=>{
+    if(!strip.isConnected)return;
+    const old=list.scrollLeft;
+    prev.hidden=next.hidden=true;
+    list.classList.remove('paged');
+    const slots=[...list.querySelectorAll('.tab-slot')];
+    const gap=parseFloat(getComputedStyle(list).columnGap);
+    const overflow=slots.length>1&&list.scrollWidth>list.clientWidth+1;
+    const minimum=Math.max(98,...slots.map(s=>s.getBoundingClientRect().width));
+    prev.hidden=next.hidden=!overflow;
+    const width=list.clientWidth-4;
+    const fit=Math.max(1,Math.floor((width+gap)/(minimum+gap)));
+    list.classList.toggle('paged',overflow);
+    list.style.setProperty('--tab-fit',((width+gap)/fit-gap)+'px');
+    list.scrollLeft=old;
+    edges();
+  };
+  const observer=new ResizeObserver(measure);
+  list.addEventListener('scroll',edges,{passive:true});observer.observe(strip);measure();
+  return ()=>observer.disconnect();
 }

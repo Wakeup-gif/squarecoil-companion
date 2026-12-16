@@ -1,6 +1,19 @@
-# SquareCoil Companion 1.5
+# SquareCoil Companion 1.6
 
 **Companion follows the company project clock by default.** It observes the visible timer while SquareCoil is open. It controls a separate local history and has no clock-in, switch-job, pause, stop or timecard commands for the site.
+
+## Open a job
+
+- Choose **Open Job** on the timer, in the popup or on a preview. The ↗ on a tab goes straight to that job. A linked ID in **History** also works.
+- Click the body of a tab to preview it. Double-click to expand. **Working now** shows the running job while you look at a different one. **View current** returns to its timer.
+- **Jobs** searches open tabs and other known jobs by name or number. Select a name to view its timer or **Open** to go to SquareCoil. In manual mode, **Track** and **Switch** are separate local actions.
+- The extension focuses a matching tab in this window or opens its known link. **Already on this job** confirms when you are there. If you enabled the optional manual setting to follow focused browser tabs, changing the focused tab can also change local tracking.
+- **No link** means the extension lacks a reliable destination. Open the matching project in SquareCoil once while following that job. A visible project heading can supply the missing link for a confirmed active clock. Conflicting open project paths block the shortcut. A link can return to the project without restoring an expanded order. Project numbers and design-order numbers stay distinct.
+- Project titles and links retained with local jobs can appear in your backup. Keep it private.
+
+## What came back from the original Companion
+
+I compared the [original workspace preview](../squarecoil-companion/store-assets/workspace-1280x800.png) and [workspace controls](../squarecoil-companion/src/ui/workspace-ui.js) with the 1.5 dock. The original kept the job jump beside the timer, distinguished a preview from live work and made a closed tab recoverable. Version 1.6 brings those interactions back. It pairs today's stopwatch with **Job this week**, a measured weekly total. It uses the redesigned site's observed links and skips legacy URL construction.
 
 ## Website appearance
 
@@ -24,8 +37,8 @@ The stopwatch starts with today's tracked time. A saved adjustment survives relo
 
 ## Where the controls are
 
-- **Job tabs** start with up to five jobs from the active clock, up to four pins, the current page, open projects and recent history. Click a tab to preview it. Click again to return. In the expanded timer, pin or unpin a job or open a known link. The search icon finds other known jobs. A preview leaves the active clock alone.
-- **Drag tabs** to rearrange them. Drag away from the row and release at the close prompt, or click ×. Escape cancels a drag. Closing unpins the tab and keeps timing and history intact, even on the active job. Use **+ → Recently closed** to restore one. The same picker can add other jobs. The tab row scrolls when needed, and your custom order and closed tabs survive refreshes.
+- **Job tabs** start with up to five jobs from the active clock, up to four pins, the current page, open projects and recent history. Click a tab to preview it. Click again to return. Use **Jobs** to find, pin or unpin known jobs. Narrow strips have next and previous arrows. A preview leaves the active clock alone.
+- **Drag tabs** to rearrange them. Drag away from the row and release at the close prompt, or click ×. Escape cancels a drag. Closing unpins the tab and keeps timing and history intact, even on the active job. Choose **Undo** to restore the last tab in place and recover its pin if space allows. **+ → Recently closed** restores older tabs. The same picker can add other jobs. The tab row scrolls when needed, and your custom order and closed tabs survive refreshes.
 - **Keyboard** — Arrow keys, Home and End move focus. Enter or Space selects the focused tab. Alt with Left or Right moves it. Delete closes it.
 - **Hide the dock** with the × at the far right of the timer controls. Use **Show timer** in the Chrome extension popup to restore it. The minus button folds down to the clock instead.
 - **Under Hours** on one matching design order, the Companion card separates today's project time, tagged order time and the visible site timer. The card on a recognized standalone project summary shows project time today and this week. Uncertain layouts skip the card. The floating panel still works.
@@ -49,11 +62,11 @@ A stale or throttled page can cause gaps. An advancing stale header can also lag
 
 ## Install and try it
 
-1. **Updating an unpacked 1.2, 1.3 or 1.4 copy** — Save a local JSON backup. Between jobs, copy the contents of the new unpacked folder over the contents of the same Companion directory Chrome already uses. Open `chrome://extensions` and click Reload on that Companion entry. Refresh open SquareCoil tabs. Do not load a second copy. A different folder can get separate Chrome storage.
+1. **Updating an unpacked 1.2, 1.3, 1.4 or 1.5 copy** — Save a local JSON backup. Between jobs, copy the contents of the new unpacked folder over the contents of the same Companion directory Chrome already uses. Open `chrome://extensions` and click Reload on that Companion entry. Refresh open SquareCoil tabs. Do not load a second copy. A different folder can get separate Chrome storage.
 2. **New installation only** — In `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. Select the folder containing this version’s manifest.json. Reload the SquareCoil tab. The layout and color options work without Tampermonkey.
 3. Look for **Following** on an active job. You can pause Companion locally without changing the company clock. There is no need to start a design timer.
 4. In **Settings**, use **Follow SquareCoil clock** for automatic tracking. Turn it off for the manual stopwatch, backup restoration or archiving. Stop a manual timer before changing modes in Settings, or choose Follow on the Timer page to do both at once. An older installation with a current manual timer or tab following keeps manual mode.
-5. The project arrow opens or focuses an observed project link. Company IDs without a verified link stay text-only. The down chevron minimizes the panel. For popup-only use, turn off both timer displays.
+5. **Open Job** opens or focuses an observed project link. Check **Jobs** for other projects. The down chevron minimizes the panel. For popup-only use, turn off both timer displays.
 
 ## Compatibility
 
@@ -71,9 +84,11 @@ A stale or throttled page can cause gaps. An advancing stale header can also lag
 
 ## Evidence and limits
 
-Version 1.5 was tested in isolated Chrome using fictional pages and the optional Workspace Refresh and Theme Menu scripts. The timer stayed anchored through upward and downward scrolling at 390 × 844, 1500 × 760, 2048 × 1180 and 2090 × 1267. The editor checks include invalid input, Escape, adding five minutes, saving paused, resuming, restarting, timing an order manually, returning to automatic following and rejecting a stale edit. No signed-in browser was used for 1.5.
+The 1.6 workspace check used two fictional projects in a separate browser profile. It checked a current page, another open tab, a saved link after tab closure, a preview, History, Undo, popup navigation and narrow-screen paging. Chrome can begin opening a saved page before the offline responder attaches. In that case the test checks the exact attempted address in this isolated profile before reloading the fictional page. Live links, authorizations and redirects still need confirmation.
 
-In isolated Chrome, the expansion passed through 15 measured heights with zero drift at the bottom right in one run. The motion-off setting and reduced motion each disabled it. The tab checks covered reordering, drag cancellation, closing the active job, reopening from search, keyboard focus, persistence, hiding and restoring the panel. The appearance checks covered the palette shortcut, both original scripts present, both absent, layout removal, all four presets, custom hex, flat outlines, the color drawer, two-tab sync, refresh and restoring native colors. This verifies the controls on fictional pages. Performance on your computer, every live page layout and the full system color-picker dialog remain unverified. The evidence below about live layout and clock signals is from earlier versions.
+Version 1.6 was tested in isolated Chrome using fictional pages and the optional Workspace Refresh and Theme Menu scripts. The timer stayed anchored through upward and downward scrolling at 390 × 844, 1500 × 760, 2048 × 1180 and 2090 × 1267. The editor checks include invalid input, Escape, adding five minutes, saving paused, resuming, restarting, timing an order manually, returning to automatic following and rejecting a stale edit. No signed-in browser was used for 1.6.
+
+In isolated Chrome, the expansion passed through multiple measured heights with zero drift at the bottom right in one run. The motion-off setting and reduced motion each disabled it. The tab checks covered reordering, drag cancellation, closing the active job, reopening from search, keyboard focus, persistence, hiding and restoring the panel. The appearance checks covered the palette shortcut, both original scripts present, both absent, layout removal, all four presets, custom hex, flat outlines, the color drawer, two-tab sync, refresh and restoring native colors. This verifies the controls on fictional pages. Performance on your computer, every live page layout and the full system color-picker dialog remain unverified. The evidence below about live layout and clock signals is from earlier versions.
 
 The 1.3 read-only layout check found a matching project number, an expanded order, Hours and the native timer control. The visible header identified the project without an explicit order. The Genie launcher was a rounded button with an image and a Genie label. Its separate drawer has the same label and is excluded. The check did not install the new version, inject its interface into the signed-in site or operate any site controls.
 
@@ -89,14 +104,15 @@ The extension reads rendered labels and colors. It requests only Chrome storage 
 
 ## Reproduce the checks
 
-Run `node --test tests/ledger.test.js tests/company.test.js tests/details.test.js tests/stopwatch.test.js` from this directory. The 38 checks cover tab dismissal, backup consistency, appearance validation, manual time adjustments, restart, time parsing, order attribution, pinned tabs, duplicates, switches, pause gaps, recovery, weekly boundaries, backup merging, CSV, links and clock changes. An eight-hour simulation at a 1.6-second sampling interval checks for rounding drift and session fragmentation.
+Run `node --test tests/ledger.test.js tests/company.test.js tests/details.test.js tests/stopwatch.test.js tests/routes.test.js` from this directory. The 43 checks cover tab dismissal, backup consistency, appearance validation, manual time adjustments, restart, time parsing, order attribution, pinned tabs, duplicates, switches, pause gaps, recovery, weekly boundaries, backup merging, CSV, links and clock changes. An eight-hour simulation at a 1.6-second sampling interval checks for rounding drift and session fragmentation.
 
 Run `node tests/browser.mjs <playwright-core-index.mjs> <chrome-executable> <preview-folder> <refresh.user.js> <theme-menu.user.js> <unpacked-folder>` with quoted local paths. The test loads the actual unpacked extension into an isolated Chrome profile. Synthetic routes are fulfilled locally, external requests blocked and company controls instrumented. It exercises two distinct tabs, current-job detection, search, navigation, follow on and off, theme changes, an ambiguous order, loading, disconnected use, warning, settings, JSON and CSV review, archive, reload and browser restart. Popup tests open the real popup page as an extension tab. The toolbar bubble and the production site still need user-profile acceptance.
 
-Run `node tests/embedded.mjs` with the same arguments as the browser test for job cards, compact tabs, the Genie setting, scroll position, editing, stale changes and visual evidence. Run `node tests/look.mjs` with the same arguments for the built-in appearance controls and motion. The latter test does not load the two external scripts. The examples use synthetic job IDs.
+Run `node tests/workspace.mjs` with the same arguments to check navigation and tabs. Run `node tests/embedded.mjs` with the same arguments as the browser test for job cards, compact tabs, the Genie setting, scroll position, editing, stale changes and visual evidence. Run `node tests/look.mjs` with the same arguments for the built-in appearance controls and motion. The latter test does not load the two external scripts. The examples use synthetic job IDs.
 
 ## Source guide
 
+- `routes.js` checks heading links, resolves open destinations and remembers the confirmed project link for a running clock.
 - `company.js` reads the company clock, checks freshness and resolves competing samples. It never calls a site control.
 - `site.js` reads visible project, timer and theme details. `content.js` attaches the floating panel and hides the Genie launcher if selected. `details.js` checks where a job card can be attached and verifies the displayed order again before tagging.
 - `worker.js` coordinates tabs, local storage and restart handling. `ledger.js` validates timing and imports.

@@ -47,7 +47,7 @@ header strong { font-size:16px; letter-spacing:-.45px; margin-right:auto }
 .running { color:var(--accent) }
 .running:before { box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent) }
 nav,.stats { display:grid; grid-template-columns:repeat(3,1fr); text-align:center; gap:3px }
-nav { padding:3px; background:var(--field); border-radius:11px }
+nav { grid-template-columns:repeat(4,minmax(0,1fr));padding:3px; background:var(--field); border-radius:11px }
 nav button { background:none; border-color:transparent; color:var(--muted); padding:5px 8px; min-height:30px }
 nav [aria-pressed=true] { background:var(--surface); color:var(--ink); box-shadow:0 1px 4px rgb(0 0 0/.12); border-color:var(--stroke) }
 .page { display:flex; flex-direction:column; gap:12px; overflow:auto; scrollbar-width:thin; margin:-2px; padding:2px }
@@ -194,17 +194,17 @@ nav svg{width:14px;height:14px}
 
 /* Tabs are the spine of the workspace, in both sizes. The overlay keeps
    the same physical right and bottom coordinates at every scroll position. */
-.companion.overlay{width:min(578px,calc(100vw - 36px));gap:11px;padding:14px 16px;border-radius:17px;max-height:min(735px,86dvh);box-shadow:0 8px 35px #0003,0 1px 3px #0002,0 0 0 1px var(--rule)}
+.companion.overlay{width:min(606px,calc(100vw - 36px));gap:11px;padding:14px 16px;border-radius:17px;max-height:min(735px,86dvh);box-shadow:0 8px 35px #0003,0 1px 3px #0002,0 0 0 1px var(--rule)}
 .companion.overlay.mini{padding:12px;gap:10px;border-radius:16px;max-width:calc(100vw - 36px)}
 .companion header{min-height:34px;flex-shrink:0}
 .brand,.dock-name{display:grid;flex:1;min-width:0;line-height:1.28}
 .brand small,.dock-name small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand strong{font-size:17px}
 .companion .phase{white-space:nowrap;flex:none}
-.companion .actual-job{font-size:11px}
+
 .follow-again{padding:4px 9px;font-size:12px}
-.job-tabs{position:relative;display:flex;gap:4px;flex:none;min-width:0;overflow-x:auto;padding:2px 2px 0;scrollbar-width:thin}
-button.job-tab{width:100%;display:grid;justify-content:start;text-align:left;gap:1px;background:var(--field);border-radius:10px 10px 5px 5px;border:0;padding:8px 26px 8px 9px;min-width:max-content;line-height:1.34;font-size:13px;letter-spacing:-.2px}
+.job-tabs{position:relative;display:flex;gap:5px;flex:none;min-width:0;overflow-x:auto;padding:2px 2px 0;scrollbar-width:none}
+button.job-tab{width:100%;display:grid;justify-content:start;text-align:left;gap:1px;background:var(--field);border-radius:10px 10px 5px 5px;border:0;padding:8px 29px 8px 10px;min-width:max-content;line-height:1.34;font-size:13px;letter-spacing:-.2px}
 .job-tab>span{display:flex;align-items:center;gap:5px;font-weight:650}
 .job-tab svg{width:12px;height:12px;color:var(--muted)}
 .job-tab small{font-size:11.5px;font-weight:490}
@@ -279,7 +279,7 @@ button.job-tab{width:100%;display:grid;justify-content:start;text-align:left;gap
  .mini .dock-actions{margin-left:auto}
  .mini .dock-name{min-width:49px}
  .companion header{flex-wrap:wrap}
- .companion:not(.mini) header small.actual-job{display:none}
+
  .timer-editor{padding:0}
  .edit-modes button,.adjust button,.edit-actions button{font-size:12px;padding-inline:4px}
  .edit-head{gap:5px}
@@ -294,7 +294,7 @@ button.job-tab{width:100%;display:grid;justify-content:start;text-align:left;gap
 .tab-slot .job-tab[aria-pressed=true]{background:var(--soft)}
 .tab-slot .job-tab:hover{background:var(--raise)}
 .tab-slot .job-tab span,.tab-slot .job-tab small{pointer-events:none}
-.tab-slot button.tab-x {position:absolute;top:4px;right:3px;width:22px;height:22px;min-height:22px;display:grid;place-items:center;padding:3px;border:0;border-radius:6px}
+.tab-slot button.tab-x {position:absolute;top:1px;right:2px;width:24px;height:24px;min-height:24px;display:grid;place-items:center;padding:3px;border:0;border-radius:6px}
 .tab-slot .tab-x svg{width:14px;height:14px}
 .tab-slot .tab-x:hover,.tab-slot .tab-x:focus-visible,.add-tab:hover{background:var(--surface);color:var(--ink)}
 .strip .add-tab{flex:none;width:27px;height:30px;min-height:28px}
@@ -359,3 +359,132 @@ button.job-tab{width:100%;display:grid;justify-content:start;text-align:left;gap
 @media(prefers-reduced-motion:no-preference){
  .companion:not(.still) .color-drawer{transition:grid-template-rows .235s cubic-bezier(.2,.8,.2,1),opacity .17s ease}
 }
+
+/* One visible project action in each mode. Tab links are independent of
+   both the tab's preview hit area and the close control. */
+.companion:not(.embedded){position:relative}
+.strip button.tab-cycle{width:19px;flex:none;padding:1px;color:var(--accent)}
+.strip button.tab-cycle:disabled{opacity:.35}
+.strip .tab-slot{max-width:224px}
+.tab-slot .job-tab{min-height:54px;border-radius:11px 11px 6px 6px;gap:3px}
+.tab-slot button.tab-open{position:absolute;bottom:2px;right:2px;width:24px;min-height:24px;padding:3px;border-radius:6px;color:var(--accent)}
+.tab-slot .tab-open svg{width:13px;height:13px}
+.tab-slot button.tab-open:hover,.tab-slot button.tab-open:focus-visible{background:var(--surface)}
+.strip .undo-tab{color:var(--accent);font-size:12px;gap:4px;padding:5px 7px}
+.strip .undo-tab svg{width:14px}
+.open-job{background:var(--soft);color:var(--accent);gap:6px;flex:none;font-weight:630}
+.open-job:not(:disabled):hover{background:var(--accent);color:var(--on)}
+.open-job:disabled{color:var(--muted);background:var(--raise);opacity:1}
+.open-job svg,.history-jump svg{width:14px;height:14px}
+.companion.overlay.mini:not(.tucked):not(.editing){gap:11px}
+.mini:not(.tucked) header{padding:1px 1px 1px 5px;gap:9px}
+.mini .dock-name{min-width:65px;gap:1px}
+.mini .dock-name small{font-size:12px}
+.mini .dock-name strong{font-size:14px}
+.mini .open-job{font-size:12px;padding:5px 9px;min-height:32px}
+.mini header .icon.return-job{width:auto;gap:3px;color:var(--accent);background:var(--soft);font-size:11px;padding-inline:7px}
+.mini .return-job svg{width:13px}
+.mini .dock-actions{gap:2px}
+.mini .edit-time{font-variant-numeric:tabular-nums}
+.mini .edit-time:hover,.hero .edit-time:hover{background:var(--soft);color:var(--accent)}
+.mini .dock-actions .icon[aria-label=Expand]{border-inline-start:1px solid var(--rule)}
+
+.timer-title{margin-bottom:12px}
+.timer-title .context{flex:1;flex-wrap:wrap;align-items:start;gap:3px 9px}
+.timer-title .context b{white-space:nowrap;letter-spacing:.05px}
+.timer-title .context span{font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.companion:not(.mini):not(.embedded) .hero{padding:16px 17px}
+.hero .actions .open-job{background:var(--surface);color:var(--accent)}
+.hero .actions .open-job:not(:disabled):hover{background:var(--soft)}
+.hero .actions .secondary:not(:hover){color:var(--muted);background:transparent;border-color:transparent}
+.hero .actions{gap:6px}
+.job-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.job-week{text-align:right;display:grid;gap:4px;margin-bottom:7px}
+.job-week strong{letter-spacing:-.4px;font-size:18px;font-weight:560}
+.current-strip{display:flex;align-items:center;gap:9px;min-height:38px;background:var(--soft);border-radius:11px;padding:5px 7px 5px 14px;font-size:12px;flex-wrap:wrap}
+.current-strip span{color:var(--muted)}
+.back-current{margin-left:auto;min-height:28px;font-size:12px;color:var(--accent);background:none;padding:5px 8px}
+.missing-link{font-size:12px;color:var(--muted);margin-top:8px}
+.history-jump{font-size:12px;padding:2px 0;min-height:22px;color:var(--accent);background:none;border:0;justify-self:start;gap:5px}
+.history-jump svg{width:12px}
+.job-feedback{position:absolute;z-index:4;bottom:8px;left:50%;transform:translateX(-50%);padding:7px 12px;background:var(--accent);color:var(--on);border-radius:10px;box-shadow:0 2px 16px #0003;white-space:nowrap;pointer-events:none}
+@media(max-width:655px){
+  .mini:not(.tucked) header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px;padding-inline:1px}
+  .mini:not(.tucked) header .dock-name{grid-column:1;grid-row:1;min-width:0}
+  .mini:not(.tucked) header .dock-name small{display:block}
+  .mini:not(.tucked) header .open-job{grid-column:2;grid-row:1}
+  .mini:not(.tucked) header .mini-time{grid-row:1;grid-column:3}
+  .mini:not(.tucked) header .phase{grid-column:1;grid-row:2;font-size:11px!important;gap:5px}
+  .mini:not(.tucked) header .dock-actions{grid-column:2/-1;grid-row:2;margin-inline-start:auto;gap:3px}
+  .mini:not(.tucked) header:has(.return-job) .dock-actions{grid-column:1/-1}
+  .strip{gap:3px}
+  .strip button.tab-cycle{width:16px}
+  .brand small{display:none}
+  .hero .job-week strong{font-size:15px}
+  .companion:not(.mini):not(.embedded) .hero{padding:12px}
+  .companion:not(.mini):not(.embedded) .elapsed{font-size:30px}
+  .job-summary .elapsed svg{width:14px}
+  .timer-title .context{flex-basis:100%}
+  .timer-title .context span{font-size:13px}
+  .current-strip{gap:6px;padding:6px 9px}
+}
+@media(max-width:410px){
+  .mini .open-job{padding:4px 6px}
+  .mini .dock-actions .icon:not(.return-job){width:24px}
+
+  .companion:not(.mini) .brand strong{font-size:15px}
+  .strip .undo-tab svg{display:none}
+  .current-strip .back-current{font-size:11px;padding-inline:3px}
+  .hero .actions>*{padding-inline:6px}
+  .mini .edit-time.mini-time{font-size:17px}
+}
+
+/* Keep the clock visible without a second scrollable job list underneath. */
+.job-list{max-height:none;overflow:visible}
+.job-list .job-name{display:grid;justify-content:stretch;text-align:left;gap:2px;min-height:36px;flex:1 1 0;border:none;background:none;padding:3px 5px;overflow:hidden}
+.job-list .job-name small{display:block;min-width:0;font-size:12px;white-space:nowrap}
+.job-list .job-name b{font-weight:650}
+.job-list .job-name:hover b{color:var(--accent);text-decoration:underline}
+.job-list h3{margin:5px 0 7px 5px;font-size:11px}
+.job-list .job{padding:6px 5px 6px 7px}
+.job-list .job+.job:not(.current){border-top:1px solid var(--rule)}
+.job-list .job-open{background:var(--field);color:var(--accent);font-size:12px;padding:6px 9px}
+.job-list .job-open svg{width:13px;height:13px}
+.job-list .row-no-link{padding:5px}
+.job-list button.track{font-size:12px;padding-inline:6px}
+.job-tabs.paged .tab-slot{flex:0 0 var(--tab-fit);max-width:none}
+.job-tabs.paged:not([data-grab]){scroll-snap-type:x proximity}
+.job-tabs.paged .tab-slot{scroll-snap-align:start}
+.job-tabs.paged{scroll-padding-inline:2px}
+.job-tab span{width:max-content}
+.mini header .dock-name{flex:1 1 0}
+.mini:not(.tucked) header .open-job{margin-right:6px}
+/* Keep the project readable, even with every manual control showing.
+   Both rows keep their height as the user previews different jobs. */
+@media(min-width:656px){
+ .mini:not(.tucked) header{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-rows:21px 34px;gap:6px 10px;padding-inline:4px}
+ .mini:not(.tucked) header .dock-name{display:flex;align-items:center;grid-column:1/-1;grid-row:1;gap:10px;min-width:0}
+ .mini:not(.tucked) header:has(.phase) .dock-name{padding-right:107px}
+ .mini:not(.tucked) header .dock-name strong{margin:0;flex:none;font-variant-numeric:tabular-nums}
+ .mini:not(.tucked) header .dock-name small{font-size:13px}
+ .mini:not(.tucked) header .phase{grid-column:3;grid-row:1;justify-self:end;font-size:12px}
+ .mini:not(.tucked) header .mini-time{grid-column:1;grid-row:2;padding-inline:0 5px;font-size:22px}
+ .mini:not(.tucked) header .open-job{grid-column:2;grid-row:2;margin:0}
+ .mini:not(.tucked) header .dock-actions{grid-column:3;grid-row:2;justify-content:flex-end;gap:4px}
+ .mini:not(.tucked) header .dock-actions .quick,.mini:not(.tucked) header .dock-actions .return-job{margin-right:auto}
+}
+.companion button.open-job:disabled{background:transparent;color:var(--muted);cursor:default}
+@media(max-width:440px){
+ nav button{font-size:12px;padding-inline:2px;gap:3px}
+ nav button svg{width:12px;height:12px}
+ .job-list .job{gap:3px;padding-inline:1px}
+ .job-list .job-open{padding:5px}
+ .job-list .job-open svg{display:none}
+ .job-list .job-name{padding-inline:2px}
+ .job-list .time{font-size:11px}
+ .current-strip .actual-job{display:inline}
+}
+@media(max-width:365px){nav button svg{display:none}.job-list .time{display:none}}
+
+.job-tabs:has(.tab-slot:nth-child(5)){gap:4px}
+.job-tabs:has(.tab-slot:nth-child(5)) .job-tab{padding-inline:7px 26px;font-size:12px}

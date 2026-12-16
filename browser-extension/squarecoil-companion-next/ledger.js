@@ -176,11 +176,19 @@ export function change(previous,action,now=Date.now()){
       if(action.type==='tab-close'){
         if(index<0)throw Error('Tab already closed.');
         order.splice(index,1);
+        state.lastDismissed={id:job.id,index,pinned:!!state.pins?.includes(job.id)};
         state.closedTabs=[job.id,...hidden.filter(k=>k!==job.id)];
         state.pins=(state.pins??[]).filter(k=>k!==job.id);
       }else if(action.type==='tab-open'){
         state.closedTabs=hidden.filter(k=>k!==job.id);
-        if(index<0)order.push(job.id);
+        const saved=state.lastDismissed;
+        if(action.undo){
+          if(!saved||saved.id!==job.id||hidden[0]!==job.id||index>=0)throw Error('This tab has already changed.');
+          order.splice(Math.min(order.length,saved.index),0,job.id);
+          if(saved.pinned&&(state.pins??[]).length<4)
+            state.pins=order.filter(k=>k===job.id||state.pins?.includes(k));
+        }else if(index<0)order.push(job.id);
+        if(saved?.id===job.id)delete state.lastDismissed;
       }else{
         if(index<0||!Number.isInteger(action.to)||action.to<0||action.to>=order.length)
           throw Error('Invalid tab position.');

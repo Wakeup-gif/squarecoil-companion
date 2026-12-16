@@ -2,11 +2,13 @@
 
 Chrome and Edge Manifest V3 companion extension for the SquareCoil workspace.
 
-## Redesigned SquareCoil · Companion 1.5
+## Redesigned SquareCoil · Companion 1.6
 
-Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Select a job tab and click the timer** to adjust, pause, resume or restart its local stopwatch. The dock stays fixed while scrolling. The minus button folds it down to the clock. Pin up to four jobs and open known project links. The Genie launcher is hidden locally by default.
+Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Open Job** sits beside the timer controls. The ↗ shortcut on a job tab works directly. Click a tab to preview, double-click to expand, and choose **View current** to return. **Jobs** searches known jobs. A clock without a confirmed destination shows **No link** until Companion sees the matching project. Keep backups with project links private.
 
-**Drag tabs** to reorder. Click × or drag away to close. Use + to reopen a tab. The separate × beside the timer controls hides the entire floating panel. Choose **Show timer** in the extension popup to bring it back.
+**Select a job tab and click the timer** to adjust, pause, resume or restart its local stopwatch. The dock stays fixed while scrolling. The minus button folds it down to the clock. Pin up to four jobs and open known project links. The Genie launcher is hidden locally by default.
+
+**Drag tabs** to reorder. Click × or drag away to close. Use **Undo** to restore it in place or **+** to find previously closed jobs. The separate × beside the timer controls hides the entire floating panel. Choose **Show timer** in the extension popup to bring it back.
 
 **Click the palette beside +** or open **Settings → Website appearance**. Workspace Refresh and Custom colors are separate, optional switches. Four presets, editable colors, outlines and smooth transitions are built in. Disable the matching Tampermonkey scripts and refresh before switching over. Your old color values are not imported automatically.
 
