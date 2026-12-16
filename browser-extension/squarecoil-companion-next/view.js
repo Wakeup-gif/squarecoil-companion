@@ -1,44 +1,9 @@
 import {fresh,readCompany} from './company.js';
 import {visibleClocks} from './site.js';
-import {jobTime,importCsv,backupOf,csvOf,elapsed,stateKey,summary} from './ledger.js';
+import {jobTime,importCsv,backupOf,csvOf,timerValue,stateKey,summary} from './ledger.js';
 
-const fmt=ms=>{
-  const n=Math.max(0,Math.floor(ms/1000));
-  return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
-};
-const short=ms=>ms<60000?Math.floor(ms/1000)+'s':(ms>=3600000?Math.floor(ms/3600000)+'h ':'')+Math.floor(ms/60000)%60+'m';
-const describe=j=>j?.label?.replace(new RegExp('^'+j.id+'\\s*[-·–—:]?\\s*'),'')||'';
-const write=(n,t)=>{if(n.textContent!==t)n.textContent=t};
-function el(tag,text,cls){
-  const n=document.createElement(tag);
-  if(text!==undefined)n.textContent=text;
-  if(cls)n.className=cls;
-  return n;
-}
-function button(label,fn,cls){
-  const n=el('button',label,cls);
-  n.type='button';n.addEventListener('click',event=>{if(event.isTrusted)fn()});
-  return n;
-}
-export function icon(name){
-  const paths={
-    clock:'M9 2h6 M12 5v2 M19 6l-1.6 1.6 M12 9v4l3 2 M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
-    minimize:'M5 9l7 7 7-7',expand:'M5 15l7-7 7 7',
-    jobs:'M3 6h18v14H3z M8 6V3h8v3 M3 11h18 M10 11v2h4v-2',
-    tag:'M3 3h8l10 10-8 8L3 11z M8 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
-    pin:'M16 3l5 5-3 1-5 5 1 4-1 1-8-8 1-1 4 1 5-5z M9 15l-6 6',
-    left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',close:'M6 6l12 12M18 6L6 18',
-    History:'M3 12a9 9 0 1 0 2.5-6L3 9m0-6v6h6M12 7v5l3 2',
-    Settings:'M3 6h6m4 0h8M9 4h4v4H9zM3 17h11m4 0h3M14 15h4v4h-4z',
-
-    search:'M16 16l5 5 M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
-    open:'M7 17 17 7M7 7h10v10',pause:'M8 5v14 M16 5v14',stop:'M6 6h12v12H6z',play:'M7 5v14l12-7z',
-  };
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',paths[name]);svg.append(p);
-  return svg;
-}
+import {el,button,glyph,fmt,short,describe,write,icon,jobTabs,timeButton,editor} from './timer-ui.js';
+export {icon};
 function download(name,text,type){
   const url=URL.createObjectURL(new Blob([text],{type}));
   const link=el('a');link.download='companion-'+name;link.href=url;link.click();
@@ -56,81 +21,6 @@ export function applyTheme(target,theme){
   target.classList.toggle('outlined',theme?.outlined===true);
 }
 
-function glyph(key,title,fn,cls='icon'){
-  const n=button('',fn,cls);n.title=title;n.setAttribute('aria-label',title);n.append(icon(key));return n;
-}
-
-function jobTabs(data,selected,choose,send){
-  const {state:s,openJobs,context:c}=data;
-  const active=s.settings.followClock?s.follow?.jobId:s.active?.jobId;
-  const pins=s.pins??[];
-  const jobs=new Map();
-  for(const j of [c?.job,...openJobs,...c?.jobs??[],...Object.values(s.jobs)]){
-    if(j&&!jobs.has(j.id))jobs.set(j.id,j);
-  }
-  const ids=[...new Set([active,...pins,c?.job?.id,...openJobs.map(j=>j.id),
-    ...s.sessions.slice(-20).reverse().map(v=>v.orderId??v.jobId)])].filter(k=>jobs.has(k)).slice(0,5);
-  const box=el('div',undefined,'desk');
-  const list=el('div',undefined,'job-tabs');
-  list.classList.toggle('paired',ids.length===4&&ids.join('').length>28);
-  list.setAttribute('role','group');list.setAttribute('aria-label','Job tabs');
-  const clocks=new Map();
-  if(!ids.includes(selected))selected='';
-  for(const id of ids){
-    const j=jobs.get(id);
-    const tab=button('',()=>choose(selected===id?'':id),'job-tab');
-    tab.setAttribute('aria-label','Preview '+id);
-    tab.setAttribute('aria-pressed',String(selected===id));
-    tab.classList.toggle('is-current',id===active);
-    tab.title=(describe(j)||id)+' · Preview only';
-    const name=el('span',id);
-    if(pins.includes(id))name.prepend(icon('pin'));
-    const time=el('small','');
-    clocks.set(id,time);tab.append(name,time);
-    tab.addEventListener('keydown',e=>{
-      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-      e.preventDefault();
-      const target=e.key==='Home'?0:e.key==='End'?ids.length-1:(ids.indexOf(id)+(e.key==='ArrowLeft'?-1:1)+ids.length)%ids.length;
-      list.children[target].focus({preventScroll:true});
-    });
-    list.append(tab);
-  }
-  box.append(list);box.hidden=!ids.length;
-  let value;
-  if(selected){
-    const j=jobs.get(selected);
-    const preview=el('div',undefined,'peek');
-    const line=el('div',undefined,'peek-top');
-    const name=el('b',describe(j)||j.id);name.title=j.label;
-    line.append(name,glyph('close','Close preview',()=>choose('')));
-    value=el('div','','peek-time');
-    const tools=el('div',undefined,'peek-tools');
-    const idx=pins.indexOf(j.id);
-    const act=type=>()=>send(type,{id:j.id});
-    const pin=button(idx>=0?'Unpin':'Pin tab',act(idx>=0?'unpin':'pin'));
-    pin.prepend(icon('pin'));tools.append(pin);
-    if(idx>=0){
-      const earlier=glyph('left','Move tab left',act('earlier')),later=glyph('right','Move tab right',act('later'));
-      earlier.disabled=idx===0;later.disabled=idx===pins.length-1;
-      tools.append(earlier,later);
-    }
-    if(!s.settings.followClock&&j.id!==active){
-      const track=button(active?'Switch locally':'Track locally',act('start'),'primary');
-      track.prepend(icon('play'));tools.append(track);
-    }
-    if(j.url)tools.append(glyph('open','Go to '+j.id,act('navigate')));
-    preview.append(line,value,tools);box.append(preview);
-  }
-  return {box,update(totals){
-    for(const [id,n] of clocks){
-      const ms=jobTime(totals,id);
-      write(n,ms?short(ms):'0m');
-      n.parentElement.classList.toggle('warn',s.settings.warnMinutes>0&&ms>=s.settings.warnMinutes*60000);
-    }
-    if(value)write(value,'Today '+fmt(jobTime(totals,selected))+'   ·   Week '+fmt(jobTime(totals,selected,'week')));
-  }};
-}
-
 function comparison(host,day,week,totals){
   if(!day||!week){host.replaceChildren();host.hidden=true;return}
   const rows=[['','Today','This week'],['SquareCoil',day,week],['Companion',short(totals.daily),short(totals.weekly)]];
@@ -145,7 +35,26 @@ function comparison(host,day,week,totals){
 }
 
 export function mount(root,{panel=false,syncPage}={}){
-  let selected='',attached=false;
+  let selected='',attached=false,tucked=false,editingTimer=null;
+  function openEdit(id,zero=false){
+    if(!id||!data||busy)return;
+    const s=data.state;
+    editingTimer={id,revision:s.revision,manual:false,value:fmt(zero?0:timerValue(s,id))};
+    tucked=false;
+    error='';render();
+  }
+  function cancelEdit(){
+    editingTimer=null;signature='';error='';render();
+    root.querySelector('.edit-time')?.focus({preventScroll:true});
+  }
+  function saveTimer(mode,ms){
+    if(!editingTimer||busy)return;
+    const {revision,id}=editingTimer;
+    if(data.state.revision!==revision){
+      error='The timer changed in another view. Close and reopen this editor.';render();return;
+    }
+    send('set-timer',{mode,ms,id,revision});
+  }
   function choose(id){
     const previous=selected;
     selected=id;render();
@@ -153,7 +62,7 @@ export function mount(root,{panel=false,syncPage}={}){
     focused?.focus({preventScroll:true});
   }
   function setCompact(value){
-    collapsed=value;
+    tucked=false;collapsed=value;
     if(!value)section='Timer';
     render();send('compact',{value});
   }
@@ -178,11 +87,21 @@ export function mount(root,{panel=false,syncPage}={}){
         attached=placed;
       }
       applyTheme(root,theme);
+      if(editingTimer&&read&&data){
+        data=result;
+        return;
+      }
+      if(type==='set-timer'||type==='follow-again'){
+        editingTimer=null;selected='';section='Timer';
+      }
       const next=JSON.stringify([result.state.revision,rest,result.openJobs,result.runningOrders,attached]);
       if(read&&data&&signature===next){
         Object.assign(data.state,result.state);
         tick();return;
       }
+      const incoming=result.state.settings.followClock?result.state.follow?.jobId:result.state.active?.jobId;
+      const old=data?.state;
+      if(old&&result.state.settings.followClock&&incoming&&incoming!==old.follow?.jobId)selected='';
       data=result;
       signature=next;
       if(type==='settings'){draft=null;notice='Settings saved.'}
@@ -208,48 +127,95 @@ export function mount(root,{panel=false,syncPage}={}){
     const phase=auto?(!fresh(a)&&['running','manual','checking'].includes(a?.phase)?'Waiting':title[a?.phase]??'Waiting'):running?'Running':a?'Paused':'Inactive';
     root.hidden=!!(panel&&s&&!s.settings.pinPanel);
     root.classList.toggle('mini',collapsed);
-    header.append(icon('clock'),el('strong',collapsed&&a?.jobId?a.jobId:'Companion'));
-    const status=el('span',phase,'phase '+phase.toLowerCase());
-    const compactTime=el('b','','mini-time');
-    if(collapsed)header.append(compactTime);
-    header.append(status);
-    if(collapsed)header.append(glyph('search','Find a job',()=>{setCompact(false);root.querySelector('input[type=search]')?.focus()}));
-    if(collapsed&&auto&&fresh(a)&&(running||a?.phase==='manual')){
-      const cmd=running?'hold':'release';
-      header.append(glyph(running?'pause':'play',running?'Pause locally':'Resume locally',()=>send(cmd,{id:a.jobId}),'icon quick'));
-    }
-    if(panel){
-      const toggle=button('',()=>setCompact(!collapsed),'icon');
-      toggle.title=collapsed?'Expand':'Minimize';toggle.setAttribute('aria-label',toggle.title);
-      toggle.append(icon(collapsed?'expand':'minimize'));header.append(toggle);
-    }
-    root.replaceChildren(header);
+    root.classList.toggle('editing',!!editingTimer);
+    root.classList.toggle('tucked',tucked&&collapsed);
+    root.classList.toggle('timer-page',section==='Timer');
+    root.replaceChildren();
     if(!s){root.append(el('p',error||'Loading local timer…','notice'));return}
+    if(editingTimer){
+      root.append(editor(s,editingTimer,saveTimer,cancelEdit));
+      if(error)root.append(el('p',error,'notice'));
+      return;
+    }
     const tabs=jobTabs(data,selected,choose,send);
-    function attachTabs(){
-      root.append(tabs.box);
-      tabs.update(summary(s));
+    selected=tabs.selected;
+    const focus=tabs.job;
+    const viewing=!!selected&&selected!==a?.jobId;
+    const subject=focus?.id;
+    const status=el('span',phase,'phase '+phase.toLowerCase());
+    status.title=phase==='Check clock'?'SquareCoil clocks disagree. Time is paused. Click the digits to run manually.':
+      auto?'Following the company project clock':'Companion only';
+    const quickLabel=auto?(running?'Pause locally':'Resume locally'):(running?'Pause':'Resume');
+    const quickType=auto?(running?'hold':'release'):(running?'pause':'resume');
+    const canToggle=a&&(!auto||(fresh(a)&&(running||a?.phase==='manual')));
+    const launchSearch=()=>{
+      setCompact(false);root.querySelector('input[type=search]')?.focus();
+    };
+    const drop=()=>{tucked=!tucked;render()};
+    const quick=()=>glyph(running?'pause':'play',quickLabel,()=>send(quickType,{id:a.jobId}),'icon quick');
+    const follow=()=>send('follow-again');
+    const tools=el('div',undefined,'dock-actions');
+    const compactTime=subject?timeButton(subject,openEdit,'mini-time'):null;
+    const projectName=focus?.source==='company'&&c?.job?.id?.split('-')[0]===subject?
+      describe(c.job):describe(focus);
+    if((collapsed&&!tucked)||(!collapsed&&section==='Timer')){
+      root.append(tabs.list);
+      const chosen=tabs.list.querySelector('[aria-pressed=true]');
+      if(chosen&&chosen.offsetLeft+chosen.offsetWidth>tabs.list.clientWidth)
+        tabs.list.scrollLeft=chosen.offsetLeft+chosen.offsetWidth-tabs.list.clientWidth+2;
     }
     if(collapsed){
-      attachTabs();
+      if(!tucked){
+        const label=el('div',undefined,'dock-name');
+        label.append(el('strong',subject||'Job timer'),el('small',projectName||'SquareCoil Companion'));
+        label.title=projectName||subject||'Companion';
+        header.append(icon('clock'),label);
+      }
+      if(compactTime)header.append(compactTime.node);
+      if(!tucked){
+        if(viewing){
+          const back=glyph('close','Close preview',()=>choose(''));
+          if(!auto)tools.append(glyph('play','Switch locally',()=>send('start',{id:subject})));
+          else if(focus?.url)tools.append(glyph('open','Go to '+subject,()=>send('navigate',{id:subject})));
+          tools.append(back);
+        }else{
+          header.append(status);
+          if(canToggle)tools.append(quick());
+          else if(!auto&&subject)tools.append(glyph('play','Start local timer',()=>send('start',{id:subject})));
+        }
+        if(subject)tools.append(glyph('restart','Restart local timer',()=>openEdit(subject,true)));
+        if(!auto)tools.append(glyph('clock','Follow SquareCoil again',follow));
+        tools.append(glyph('search','Find a job',launchSearch),glyph('expand','Expand',()=>setCompact(false)));
+      }
+      tools.append(glyph(tucked?'restore':'fold',tucked?'Show tabs':'Fold timer',drop));
+      header.append(tools);
+      root.append(header);
       if(error)root.append(el('p',error,'notice'));
       tick=()=>{
-        const totals=summary(s);tabs.update(totals);
-        write(compactTime,auto?fmt(jobTime(totals,a?.jobId)):fmt(elapsed(s)));
+        const now=Date.now(),totals=summary(s,now);tabs.update(totals);
+        compactTime?.update(timerValue(s,subject,now,totals));
         const stale=auto&&running&&!fresh(s.follow);
         write(status,stale?'Waiting':phase);
-        const quick=header.querySelector('.quick');
-        if(quick)quick.disabled=!fresh(s.follow);
+        const item=header.querySelector('.quick');
+        if(item&&auto)item.disabled=!fresh(s.follow);
       };
       tick();return;
     }
+    const brand=el('div',undefined,'brand');
+    brand.append(el('small','SquareCoil Companion'),el('strong','Job timer'));
+    header.append(icon('clock'),brand);
+    if(viewing&&a?.jobId)header.append(el('small','Active '+a.jobId,'actual-job'));
+    header.append(status);
+    if(!auto)header.append(button('Follow',follow,'follow-again'));
+    if(panel)header.append(glyph('minimize','Minimize',()=>setCompact(true)));
+    root.append(header);
     const nav=el('nav');nav.setAttribute('aria-label','Companion');
     for(const page of ['Timer','History','Settings']){
       const n=button(page,()=>{section=page;error=notice='';render()});
       n.prepend(icon(page==='Timer'?'clock':page));
       n.setAttribute('aria-pressed',String(section===page));nav.append(n);
     }
-    root.append(nav);if(section==='Timer')attachTabs();
+    root.append(nav);
     const body=el('div',undefined,'page');root.append(body);
     if(error||notice){
       const message=el('p',error||notice,'notice');message.setAttribute('role',error?'alert':'status');
@@ -262,23 +228,30 @@ export function mount(root,{panel=false,syncPage}={}){
       for(const j of [c?.job,...data.openJobs,...(c?.jobs??[]),...saved]){
         if(j&&!jobs.has(j.id))jobs.set(j.id,j);
       }
-      const focus=auto?jobs.get(a?.jobId):a?s.jobs[a.jobId]:c?.job;
+
       const card=el('section',undefined,'hero');
       const info=el('div',undefined,'context');
-      if(auto)info.append(el('b',focus?.id??'Company clock'),el('span',focus?'Tracked today':'Waiting for a job'));
-      else info.append(el('b',focus?.id??'Local timer'),el('span',focus?describe(focus):'Choose a job below'));
+      info.append(el('b',subject??(auto?'Company clock':'Local timer')),
+        el('span',projectName||(focus?'Time today':'Choose a job')));
       info.title=info.textContent;
-      const amount=el('div','','elapsed');
+      const amount=subject?timeButton(subject,openEdit):null;
       const actions=el('div',undefined,'actions');
       const action=(title,type,graphic,cls='primary')=>{
         const b=button(title,()=>send(type,{id:focus?.id}),cls);b.prepend(icon(graphic));
         b.disabled=!focus;actions.append(b);
       };
-      if(auto){
+      if(viewing){
+        if(!auto)action(a?'Switch locally':'Track locally','start','play');
+        else if(focus?.url)action('Open project','navigate','open');
+      }else if(auto){
         if(running)action('Pause locally','hold','pause');
         else if(a?.phase==='manual'&&fresh(a))action('Resume locally','release','play');
       }else if(a){action(running?'Pause':'Resume',running?'pause':'resume',running?'pause':'play');action('Stop','stop','stop','secondary')}
       else action('Start local timer','start','play');
+      if(subject){
+        const reset=button('Restart',()=>openEdit(subject,true),'secondary');
+        reset.prepend(icon('restart'));actions.append(reset);
+      }
       const meter=el('progress');meter.setAttribute('aria-label','Daily job warning');
       const stats=el('div',undefined,'stats');
       const cells=(auto?['Site timer','Local today','Local week']:['Job today','Today','This week']).map(label=>{
@@ -287,7 +260,10 @@ export function mount(root,{panel=false,syncPage}={}){
       const threshold=s.settings.warnMinutes*60000;
       meter.hidden=!focus||!threshold;meter.max=threshold||1;
       const warning=el('div','Daily job threshold reached','warning');warning.setAttribute('role','status');
-      card.append(info,amount,meter,warning,actions);
+      const titleRow=el('div',undefined,'timer-title');
+      titleRow.append(info,tabs.tools);
+      const caption=el('small',s.timers?.[subject]?'Adjusted stopwatch':viewing?'Selected timer':'Tracked today','duration-title');
+      card.append(titleRow,caption,amount?.node??el('div','00:00:00','elapsed'),meter,warning,actions);
       body.append(card,stats);
       const caution=el('p','','notice');caution.hidden=true;
       if(auto)body.append(caution);
@@ -388,7 +364,7 @@ export function mount(root,{panel=false,syncPage}={}){
         const now=Date.now(),totals=summary(s,now);
         tabs.update(totals);
         const today=jobTime(totals,focus?.id);
-        write(amount,fmt(auto?today:elapsed(s,now)));
+        amount?.update(timerValue(s,subject,now,totals));
         [today,totals.daily,totals.weekly].forEach((ms,i)=>write(cells[i],short(ms)));
         if(auto){
           const f=s.follow,stale=!fresh(f,now);
@@ -396,12 +372,12 @@ export function mount(root,{panel=false,syncPage}={}){
           write(status,label);status.className='phase '+label.toLowerCase();
           write(cells[0],!stale&&f?.seconds!=null?fmt(f.seconds*1000):'—');
           const notices={'Waiting':'Counting paused until the company clock is visible.',
-            'Check clock':'Conflicting clocks. No time added.',
+            'Check clock':'SquareCoil clocks disagree. Tracking is paused. Click the time to run manually.',
             'Clocked out':'Clocked out. Companion stopped counting.',
             'History full':'Save a backup and archive your history.',
             'Paused':f?.manual?'Paused locally. The company clock is unchanged.':'Company clock paused or no longer advancing.'};
           write(caution,notices[label]??'');caution.hidden=!caution.textContent;
-          const localAction=actions.querySelector('button');if(localAction)localAction.disabled=stale;
+          const localAction=actions.querySelector('.primary');if(!viewing&&localAction)localAction.disabled=stale;
         }
         meter.value=today;meter.title=short(today)+' of '+s.settings.warnMinutes+' min';
         warning.hidden=!threshold||today<threshold;
@@ -523,9 +499,18 @@ export function mount(root,{panel=false,syncPage}={}){
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area==='local'&&changes[stateKey]||area==='session'&&changes['companion.contexts.v1'])send('read');
   });
-  setInterval(()=>tick(),1000);
+  // The manual stopwatch can start between global wall-clock ticks.
+  // Refresh close to its own second boundary, including after a restart.
+  function nextTick(){
+    tick();
+    const s=data?.state,id=s?.active?.jobId;
+    const ms=id&&s.active.since!=null?timerValue(s,id):0;
+    setTimeout(nextTick,Math.max(60,1000-ms%1000+10));
+  }
+  setTimeout(nextTick,250);
   send('read');
   const refresh=()=>send('read');
-  refresh.open=()=>setCompact(false);
+  refresh.open=()=>{selected='';editingTimer=null;setCompact(false)};
+  refresh.edit=id=>openEdit(id);
   return refresh;
 }

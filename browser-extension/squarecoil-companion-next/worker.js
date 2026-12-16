@@ -147,9 +147,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       return response(previous);
     }
     if(message.revision!==previous.revision)throw Error('Changed in another tab. Try again.');
-    if(!['start','pause','resume','stop','settings','restore','archive','hold','release','pin','unpin','earlier','later','tag','untag','compact'].includes(message.type))throw Error('Unsupported action.');
+    if(!['start','pause','resume','stop','settings','restore','archive','hold','release','pin','unpin','earlier','later','tag','untag','compact','set-timer','follow-again'].includes(message.type))throw Error('Unsupported action.');
     const action={type:message.type,id:message.id};
-    if(['start','pin'].includes(message.type))action.job=jobById(message.id);
+    if(['start','pin','set-timer'].includes(message.type))action.job=jobById(message.id);
+    if(message.type==='set-timer'){action.ms=message.ms;action.mode=message.mode;}
     if(message.type==='compact')action.value=message.value===true;
     if(message.type==='tag'){
       if(!live||!context.ready||context.ambiguous||context.job?.id!==message.id||
@@ -162,7 +163,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(['restore','archive'].includes(message.type)&&!popup)throw Error('Use the extension popup for recovery.');
     if(message.type==='restore')action.backup=message.backup;
     if(message.type==='archive')action.count=message.count;
-    return response(await persist(previous,action));
+    const updated=await persist(previous,action);
+    if(previous.settings.followClock!==updated.settings.followClock)
+      await chrome.storage.session.set({[samplesKey]:{}});
+    return response(updated);
   }).then(reply,e=>reply({error:e.message}));
   return true;
 });

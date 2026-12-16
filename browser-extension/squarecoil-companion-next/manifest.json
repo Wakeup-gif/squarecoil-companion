@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SquareCoil Companion",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Local job timing for the redesigned SquareCoil workspace.",
   "permissions": [
     "storage"
@@ -36,6 +36,7 @@
       "resources": [
         "content.js",
         "view.js",
+        "timer-ui.js",
         "ledger.js",
         "site.js",
         "theme.css",

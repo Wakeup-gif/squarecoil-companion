@@ -90,7 +90,8 @@ try{
   await byButton(pane2,'Resume').click();
   await pane2.getByText('Running',{exact:true}).waitFor();
   await byButton(pane2,'Preview 900002-D1').click();
-  assert.match(await pane2.locator('.context').innerText(),/900001-D1/);
+  assert.match(await pane2.locator('.context').innerText(),/900002-D1/);
+  assert.match(await pane2.locator('.actual-job').innerText(),/900001-D1/);
   await byButton(pane2,'Switch locally').click();
   await byButton(pane2,'Close preview').click();
   await check(async()=>/900002-D1/.test(await panel.locator('.context').innerText()),'Local switch did not sync.');

@@ -55,6 +55,48 @@ function startTime(state,now){
   return Math.max(now,state.sessions.at(-1)?.end??0);
 }
 
+// Stopwatch edits are local display anchors. No fabricated sessions, negative
+// intervals or modifications to the daily, weekly or company totals.
+export function parseTimer(text){
+  const m=typeof text==='string'&&/^(\d{1,5}):([0-5]\d):([0-5]\d)$/.exec(text.trim());
+  if(!m)throw Error('Enter hours, minutes and seconds, like 01:25:00.');
+  return (+m[1]*3600 + +m[2]*60 + +m[3])*1000;
+}
+function validAnchor(a,now){
+  return a&&Number.isSafeInteger(a.at)&&a.at>0&&a.at<=now&&
+    Number.isSafeInteger(a.ms)&&a.ms>=0&&a.ms<360000000000;
+}
+export function timerValue(state,id,now=Date.now(),totals){
+  if(!id)return 0;
+  const mark=state.timers?.[id];
+  if(!mark)return jobTime(totals??summary(state,now),id);
+  let ms=mark.ms;
+  for(let i=state.sessions.length-1;i>=0;i--){
+    const entry=state.sessions[i];
+    if(entry.end<=mark.at)break;
+    if(entry.jobId===id||entry.orderId===id)
+      ms+=Math.max(0,Math.min(now,entry.end)-Math.max(mark.at,entry.start));
+  }
+  const a=state.active;
+  if(a?.jobId===id&&a.since!=null)ms+=Math.max(0,now-Math.max(mark.at,a.since));
+  return ms;
+}
+
+function setHold(state,id,paused,now){
+  const f=state.follow;
+  if(!state.settings.followClock||!fresh(f,now)||!['running','manual'].includes(f.phase)||
+      f.jobId!==id)throw Error('Wait for a matching active company clock.');
+  if(paused)delete f.cuts;
+  f.manual=paused;
+  f.phase=f.manual?'manual':'checking';
+  f.join=false;
+  // Never credit the interval across a pause or release.
+  if(!f.manual){
+    if(f.orderId)f.resumeTag={last:f.last,seconds:f.seconds};
+    delete f.last;delete f.seconds;
+  }
+}
+
 export function change(previous,action,now=Date.now()){
   const state=structuredClone(previous);
   const before=JSON.stringify(state);
@@ -62,6 +104,54 @@ export function change(previous,action,now=Date.now()){
   if(state.settings.followClock&&['context','start','resume','pause','stop'].includes(action.type))
     throw Error('Use the local pause control or turn off company following first.');
   switch(action.type){
+    case 'follow-again':
+      if(state.settings.followClock)break;
+      finalize(state,now);
+      state.active=null;
+      delete state.follow;
+      state.settings.followClock=true;
+      state.settings.followTabs=false;
+      break;
+    case 'set-timer': {
+      const {id,mode}=action;
+      if(!job||id!==job.id)throw Error('Choose an available job first.');
+      if(mode==='clear'){
+        if(state.timers)delete state.timers[id];
+        break;
+      }
+      if(!['pause','resume','manual','manual-hold'].includes(mode))throw Error('Choose a local timer action.');
+      const mark={at:now,ms:action.ms};
+      if(!validAnchor(mark,now))throw Error('Invalid timer value.');
+      const f=state.follow,auto=state.settings.followClock;
+      const linked=auto&&f&&f.jobId===id;
+      if(mode==='manual'||mode==='manual-hold'){
+        // Explicit command. Drop the follow lease, never continue two clocks.
+        state.settings.followClock=false;
+        state.settings.followTabs=false;
+        delete state.follow;
+        finalize(state,now);
+        state.active={jobId:id,since:mode==='manual'?startTime(state,now):null,startedAt:now};
+      }else if(auto){
+        if(!linked||!fresh(f,now)||!['running','manual'].includes(f.phase))
+          throw Error('The company clock changed. Reopen the timer to continue.');
+        if(mode==='pause'){
+          setHold(state,id,true,now);
+        }else if(f.manual){
+          setHold(state,f.jobId,false,now);
+        }
+      }else if(mode==='resume'){
+        if(state.active?.jobId!==id||state.active?.since==null){
+          finalize(state,now);
+          state.active={jobId:id,since:startTime(state,now),startedAt:now};
+        }
+      }else{
+        finalize(state,now);
+        state.active={jobId:id,since:null,startedAt:now};
+      }
+      state.jobs[id]=job;
+      (state.timers??={})[id]=mark;
+      break;
+    }
     case 'compact':
       state.compact=action.value===true;
       break;
@@ -102,21 +192,9 @@ export function change(previous,action,now=Date.now()){
       break;
     }
     case 'hold':
-    case 'release': {
-      const f=state.follow;
-      if(!state.settings.followClock||!fresh(f,now)||!['running','manual'].includes(f.phase)||
-          f.jobId!==action.id)throw Error('Wait for a matching active company clock.');
-      if(action.type==='hold')delete f.cuts;
-      f.manual=action.type==='hold';
-      f.phase=f.manual?'manual':'checking';
-      f.join=false;
-      // Never credit the interval across a pause or release.
-      if(!f.manual){
-        if(f.orderId)f.resumeTag={last:f.last,seconds:f.seconds};
-        delete f.last;delete f.seconds;
-      }
+    case 'release':
+      setHold(state,action.id,action.type==='hold',now);
       break;
-    }
     case 'context':
       if(job&&state.jobs[job.id]&&JSON.stringify(state.jobs[job.id])!==JSON.stringify(job))state.jobs[job.id]=job;
       if(!job||!state.settings.followTabs||state.active?.since==null||state.active.jobId===job.id)break;
@@ -152,6 +230,7 @@ export function change(previous,action,now=Date.now()){
       if(state.active||state.settings.followClock)throw Error('Stop local timing and switch to manual mode before archiving.');
       if(!state.sessions.length||action.count!==state.sessions.length)throw Error('Save a current backup before archiving.');
       state.sessions=[];
+      delete state.timers;
       break;
     case 'settings': {
       const settings=cleanSettings(action.settings);
@@ -171,6 +250,9 @@ export function change(previous,action,now=Date.now()){
       if(Object.keys(state.jobs).length>limit||sessions.length>limit)throw Error('Combined history is too large.');
       if(sessions.some((s,i)=>i>0&&s.start<sessions[i-1].end))throw Error('The backup overlaps local history.');
       state.sessions=sessions;
+      for(const [key,mark] of Object.entries(backup.timers)){
+        if(!state.timers?.[key]||state.timers[key].at<mark.at)(state.timers??={})[key]=mark;
+      }
       state.settings=backup.settings;
       if(backup.pins)state.pins=[...new Set([...(state.pins??[]),...backup.pins])].slice(0,4);
       delete state.follow;
@@ -187,7 +269,7 @@ export function change(previous,action,now=Date.now()){
 export function backupOf(state,now=Date.now()){
   const copy=structuredClone(state);
   finalize(copy,now);
-  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings,pins:copy.pins??[]};
+  return {version:1,jobs:copy.jobs,sessions:copy.sessions,settings:copy.settings,pins:copy.pins??[],timers:copy.timers??{}};
 }
 
 export function elapsed(state,now=Date.now()){
@@ -224,7 +306,15 @@ function validateBackup(data,now){
   });
   const pins=data.pins;
   if(pins!==undefined&&(!Array.isArray(pins)||pins.length>4||pins.some(k=>typeof k!=='string'||!Object.hasOwn(jobs,k))))throw Error('Invalid saved tabs.');
-  return {jobs,sessions,settings:cleanSettings(data.settings),pins};
+  const timers={};
+  if(data.timers!==undefined){
+    if(!data.timers||typeof data.timers!=='object'||Array.isArray(data.timers))throw Error('Invalid local timers.');
+    for(const [key,mark] of Object.entries(data.timers)){
+      if(!Object.hasOwn(jobs,key)||!validAnchor(mark,now))throw Error('Invalid local timer in backup.');
+      timers[key]={ms:mark.ms,at:mark.at};
+    }
+  }
+  return {jobs,sessions,settings:cleanSettings(data.settings),pins,timers};
 }
 
 export function summary(state,now=Date.now()){

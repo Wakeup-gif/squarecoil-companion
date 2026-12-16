@@ -2,9 +2,11 @@
 
 Chrome and Edge Manifest V3 companion extension for the SquareCoil workspace.
 
-## Redesigned SquareCoil · Companion 1.3
+## Redesigned SquareCoil · Companion 1.4
 
-Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Job tabs appear in both the compact timer and the expanded panel.** Preview a job, pin up to four favorites, reorder them, or follow a verified project link. Check project totals directly in a matching project or design order. The Genie launcher is hidden locally by default.
+Use [Companion Next](browser-extension/squarecoil-companion-next/) on the redesigned site. See the [install guide, safety limits and test results](browser-extension/squarecoil-companion-next/COMPATIBILITY.md). **Select a job tab and click the timer** to adjust, pause, resume or restart its local stopwatch. The dock stays fixed while scrolling. The minus button folds it down to the clock. Pin up to four jobs and open known project links. The Genie launcher is hidden locally by default.
+
+A stopwatch adjustment preserves measured sessions. Manual mode runs independently until you pause, stop or choose Follow. The floating timer, popup and job details share local state.
 
 Companion observes the visible company project clock and pauses local tracking on switches, lost signals or clock-out. An unrelated design timer cannot keep local time running. The company timecard and design timer remain under SquareCoil’s control.
 

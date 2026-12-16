@@ -1,4 +1,4 @@
-import {summary,jobTime} from './ledger.js';
+import {summary,jobTime,timerValue} from './ledger.js';
 import {fresh,readCompany} from './company.js';
 import {visibleClocks,inspectSite} from './site.js';
 import {applyTheme,icon} from './view.js';
@@ -84,8 +84,20 @@ export function createDetails(openWorkspace){
     n.addEventListener('click',e=>{if(e.isTrusted&&!busy)fn()});
     return n;
   }
+  const dial=button('','metric-edit',()=>openWorkspace(current.project));
+  const dialText=make('span','');
+  dial.append(dialText,icon('edit'));
+  projectTime.value.before(dial);
+  const orderDial=button('','metric-edit',()=>openWorkspace(current.id));
+  const orderText=make('span','');
+  orderDial.append(orderText,icon('edit'));
+  designTime.value.before(orderDial);
   const open=button('My jobs','workspace-link',()=>openWorkspace());
-  const pause=button('Pause locally','local-pause',()=>act(data.state.follow.manual?'release':'hold',current.project));
+  const pause=button('Pause locally','local-pause',()=>{
+    const s=data.state;
+    if(s.settings.followClock)act(s.follow.manual?'release':'hold',current.project);
+    else act(s.active?.since==null?'resume':'pause',s.active?.jobId);
+  });
   const tag=button('Tag this order','local-tag',()=>act(data.state.follow.orderId===current.id?'untag':'tag',current.id));
   const clear=button('End tag','local-clear',()=>act('untag',data.state.follow.orderId));
   brand.prepend(icon('clock'));open.prepend(icon('jobs'));
@@ -132,13 +144,24 @@ export function createDetails(openWorkspace){
     const state=!auto?'Manual':f?.phase==='out'?'Clocked out':f?.phase==='conflict'?'Check clock':
       !live?'Waiting':!mine?'Other job':manual||f.phase==='paused'?'Paused':tagged?'Tagged':match?'Following':'Checking';
     status.className='phase '+(match?'following':'idle');set(status,state);
+    const editable=s.settings.pinPanel&&!!s.jobs[project];
+    dial.hidden=!editable;projectTime.value.hidden=editable;
+    dial.setAttribute('aria-label','Edit local timer for '+project);
+    set(projectTime.label,editable&&s.timers?.[project]?'Local timer':'Project today');
+    set(dialText,fmt(timerValue(s,project,Date.now(),totals)));
     set(projectTime.value,fmt(elapsed));
-    set(designTime.label,after?'Project week':'Order today');
+    const orderEditable=!after&&s.settings.pinPanel&&data.context?.job?.id===id;
+    orderDial.hidden=!orderEditable;designTime.value.hidden=!!orderEditable;
+    orderDial.setAttribute('aria-label','Edit local timer for '+id);
+    set(orderText,fmt(timerValue(s,id,Date.now(),totals)));
+    set(designTime.label,after?'Project week':orderEditable&&s.timers?.[id]?'Order timer':'Order today');
     set(designTime.value,after?fmt(jobTime(totals,project,'week')):fmt(jobTime(totals,id)));
     set(siteTime.label,native?'Design timer':'Site timer');
     set(siteTime.value,native?.time??(mine?fmt(f.seconds*1000):'—'));
     const taggedElsewhere=!!f?.orderId&&f.orderId!==id;
-    const notice=!auto?'Manual timing is available in My jobs.':
+    const localHere=!auto&&s.active&&[project,id].includes(s.active.jobId);
+    const isPaused=manual||(localHere&&s.active.since==null);
+    const notice=!auto?(localHere?(isPaused?'Local timer paused.':'Timing '+s.active.jobId+' manually.'):'Manual timing is available in My jobs.'):
       live&&!mine?'Company clock on '+f.jobId+'. No time added here.':
       tagged?'Time on '+id+' is included in the project total.':
       taggedElsewhere&&mine?'Tagging '+f.orderId+'.':
@@ -151,11 +174,11 @@ export function createDetails(openWorkspace){
       s.settings.warnMinutes&&elapsed>=s.settings.warnMinutes*60000?'Daily project warning reached.':'');
     set(warning,warn);warning.hidden=!warn;
     open.hidden=!s.settings.pinPanel;
-    pause.hidden=!match&&!manual;
+    pause.hidden=!match&&!manual&&!localHere;
     const control=(node,label,glyph)=>{
       if(node.textContent!==label||!node.querySelector('svg'))node.replaceChildren(icon(glyph),document.createTextNode(label));
     };
-    control(pause,manual?'Resume locally':'Pause locally',manual?'play':'pause');
+    control(pause,isPaused?'Resume locally':'Pause locally',isPaused?'play':'pause');
     tag.hidden=after||!match;
     control(tag,tagged?'End tag':taggedElsewhere?'Move tag here':'Tag this order','tag');
     tag.classList.toggle('primary',!tagged);
@@ -166,7 +189,6 @@ export function createDetails(openWorkspace){
   return {
     place,
     get attached(){return host.isConnected},
-    get anchor(){return host.isConnected?(current?.after?host:current?.node):null},
     update(next){
       data=next;enabled=next.state.settings.embed!==false;
       if(!enabled){place(null);return}

@@ -133,7 +133,7 @@ label:has(input:disabled) {opacity:.6}
   max-height:none;border-radius:13px;padding:14px;gap:11px;margin:6px 0 2px;
   box-shadow:inset 0 0 0 1px var(--stroke);background:var(--field)
 }
-.embedded .detail-top,.detail-actions,.peek-top,.peek-tools {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.embedded .detail-top,.detail-actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .detail-top b {font-weight:650;letter-spacing:-.28px;font-size:14px}
 .detail-brand {display:inline-flex;gap:6px;align-items:center}
 .detail-brand svg {width:18px;height:18px;color:var(--accent)}
@@ -168,41 +168,6 @@ label:has(input:disabled) {opacity:.6}
   .embedded .detail-grid{gap:3px}
   .companion.embedded{padding:10px}
 }
-.companion.mini {width:min(374px,calc(100vw - 36px));padding:11px 12px;gap:9px;border-radius:16px}
-.companion.mini header{gap:7px}
-.mini header strong{font-size:14px}
-.mini header .phase{font-size:11px}
-.mini-time {font-size:16px;letter-spacing:-.45px;font-variant-numeric:tabular-nums}
-.mini .quick{background:var(--soft);color:var(--accent)}
-.desk{min-width:0;display:grid;gap:6px;grid-template-columns:100%;flex-shrink:0}
-.job-tabs {display:flex;align-items:stretch;flex-wrap:wrap;position:relative;padding:2px;gap:5px}
-.mini .desk:not([hidden]){display:contents}
-.mini .peek{order:-1}
-.mini .job-tabs{flex-shrink:0}
-.companion.mini {overflow:auto;scrollbar-width:thin}
-:host(#squarecoil-companion-next[data-dock=above]) {top:76px!important;bottom:auto!important}
-:host(#squarecoil-companion-next[data-dock=above]) .mini .peek {order:2}
-:host(#squarecoil-companion-next[data-dock=beside]) {right:var(--sc-dock-right)!important}
-:host(#squarecoil-companion-next[data-dock=above]) .mini{max-height:calc(100dvh - 90px)}
-button.job-tab{display:flex;flex-direction:column;align-items:flex-start;flex:1 0 auto;background:var(--field);padding:7px 11px;border-radius:10px;gap:1px;text-align:left;line-height:1.25;font-size:12px}
-.job-tabs:has(>:nth-child(4):last-child) .job-tab{padding-inline:5px}
-.job-tabs.paired .job-tab{flex-basis:40%;min-width:max-content}
-@media(max-width:365px){
-  .job-tabs:has(>:nth-child(4):last-child) .job-tab{flex-basis:40%;min-width:max-content}
-}
-.job-tabs:has(>:nth-child(5)) .job-tab{flex-basis:28%;min-width:max-content;padding-inline:6px}
-.job-tab>span {display:flex;align-items:center;gap:4px}
-.job-tab small{font-size:11px;font-weight:480}
-.job-tab svg{width:12px;height:12px}
-.job-tab.is-current{background:var(--soft);color:var(--accent)}
-.job-tab.is-current>span:before{content:'';width:6px;height:6px;border-radius:4px;background:currentColor}
-.job-tab[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent);background:var(--raise)}
-.job-tab.warn small{font-weight:650;color:var(--ink)}
-.peek {background:var(--field);display:grid;gap:5px;border-radius:10px;padding:7px 11px 10px}
-.peek-top b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
-.peek-tools button {font-size:12px;min-height:28px;padding-block:4px}
-.peek-tools button:last-child:not(:first-child){margin-left:auto}
-.peek-time {font-size:12px;color:var(--muted)}
 button.pinned {color:var(--accent);background:var(--soft)}
 .job-list .icon {min-height:26px;width:25px}
 .job-list .icon svg {width:15px}
@@ -218,12 +183,105 @@ nav svg{width:14px;height:14px}
 @media (prefers-reduced-motion:no-preference){
  .companion button {transition:background-color .14s ease,color .14s ease,box-shadow .14s ease,transform .12s ease}
  .companion button:active:not(:disabled){transform:scale(.97)}
- .peek{animation:reveal .16s ease-out}
- @keyframes reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+
 }
 @media(max-width:390px){
   nav button{font-size:12px;gap:3px;padding:5px}
   .mini .phase {font-size:0!important;gap:0}
   .mini header{gap:4px}
   .mini-time{font-size:14px}
+}
+
+/* Tabs are the spine of the workspace, in both sizes. The overlay keeps
+   the same physical right and bottom coordinates at every scroll position. */
+.companion.overlay{width:min(578px,calc(100vw - 36px));gap:11px;padding:14px 16px;border-radius:17px;max-height:min(735px,86dvh);box-shadow:0 8px 35px #0003,0 1px 3px #0002,0 0 0 1px var(--rule)}
+.companion.overlay.mini{padding:12px;gap:10px;border-radius:16px;max-width:calc(100vw - 36px)}
+.companion header{min-height:34px;flex-shrink:0}
+.brand,.dock-name{display:grid;flex:1;min-width:0;line-height:1.28}
+.brand small,.dock-name small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand strong{font-size:17px}
+.companion .phase{white-space:nowrap;flex:none}
+.companion .actual-job{font-size:11px}
+.follow-again{padding:4px 9px;font-size:12px}
+.job-tabs{position:relative;display:flex;gap:4px;flex:none;min-width:0;overflow-x:auto;padding:2px 2px 0;scrollbar-width:thin}
+button.job-tab{flex:1 0 0;display:grid;justify-content:start;text-align:left;gap:1px;background:var(--field);border-radius:10px 10px 5px 5px;border:0;padding:8px 11px;min-width:max-content;line-height:1.34;font-size:13px;letter-spacing:-.2px}
+.job-tab>span{display:flex;align-items:center;gap:5px;font-weight:650}
+.job-tab svg{width:12px;height:12px;color:var(--muted)}
+.job-tab small{font-size:11.5px;font-weight:490}
+.job-tab.is-current>span:before{content:'';display:block;background:var(--accent);width:6px;height:6px;border-radius:50%}
+.job-tab[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 2px var(--accent);color:var(--accent)}
+.job-tab:focus-visible{outline-offset:-3px}
+.job-tab.warn small{font-weight:740;color:var(--ink);text-decoration:underline}
+.dock-actions,.tab-tools,.timer-title,.edit-head,.adjust,.edit-actions,.edit-modes{display:flex;align-items:center;gap:5px}
+.dock-actions{flex:none;gap:3px}
+.mini header{gap:9px;padding-inline:4px}
+.mini header .icon,.tab-tools .icon{width:29px;height:29px;padding:5px}
+.mini header .quick{background:var(--soft);color:var(--accent);border-radius:9px}
+.mini .phase{font-size:11px}
+.mini header strong{font-size:14px}
+.companion .edit-time{background:none;gap:8px;line-height:1.1;padding:4px;border:0;border-radius:8px;font-weight:640;font-variant-numeric:tabular-nums}
+.edit-time svg{width:15px;height:15px;color:var(--muted)}
+.companion .edit-time:hover{background:var(--soft)}
+.edit-time.mini-time{font-size:20px;letter-spacing:-.65px;margin-right:0}
+.companion.overlay.tucked{width:fit-content;min-height:38px;padding:5px 6px 5px 10px}
+.tucked .mini-time{font-size:16px}
+.tucked .mini-time svg{display:none}
+.timer-title{justify-content:space-between;min-width:0;flex-wrap:wrap;margin-bottom:10px}
+.context{justify-content:start;text-align:left;min-width:0;max-width:100%}
+.context b{font-size:14px}
+.context span{font-size:14px;font-weight:550}
+.tab-tools button{font-size:12px;min-height:28px;padding-block:4px}
+.duration-title{display:block;letter-spacing:.15px;font-size:12px}
+.companion:not(.mini):not(.embedded) .hero{background:var(--field);border:0;text-align:left;padding:13px 16px}
+.companion:not(.mini):not(.embedded) .elapsed{font-size:36px;margin:1px 0 8px -4px;letter-spacing:-1.2px}
+.elapsed svg{width:18px;height:18px}
+.hero progress{margin-bottom:12px}
+.hero .actions{flex-wrap:wrap;gap:7px}
+.hero .actions>*{flex:0 1 auto;min-width:0;font-size:13px;min-height:33px}
+.hero .actions .secondary{background:var(--surface)}
+.companion.editing{width:min(370px,calc(100vw - 36px));gap:9px;overflow-y:auto}
+.popup .companion.editing{width:100%}
+.timer-editor{display:grid;gap:13px;padding:4px}
+.edit-head{gap:8px}
+.edit-head svg{color:var(--accent)}
+.edit-head b{font-size:15px;letter-spacing:-.3px}
+.edit-head span{font-size:12px;color:var(--muted)}
+.edit-head button{margin-left:auto}
+.timer-editor input{border-radius:12px;width:100%;text-align:center;font-size:34px;font-weight:610;letter-spacing:-1px;line-height:1.2;padding:13px 6px;background:var(--field);font-variant-numeric:tabular-nums}
+.timer-editor input::selection{background:var(--accent);color:var(--on)}
+.edit-modes{background:var(--field);padding:3px;border-radius:11px}
+.edit-modes button{background:transparent;flex:1;font-size:12px;color:var(--muted);border:0}
+.edit-modes button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px #0001}
+.adjust button,.edit-actions button{flex:1;padding-inline:6px;font-size:12.5px}
+.edit-actions button{min-height:37px}
+.adjust svg,.edit-actions svg{width:14px;height:14px}
+.timer-editor .hint{line-height:1.5}
+.use-tracked{background:none;color:var(--accent);font-size:12px}
+.metric button.metric-edit{background:none;padding:0;gap:5px;justify-content:start;min-height:23px;border:0;font-weight:620;color:var(--accent);font-size:clamp(14px,4.9cqw,19px);letter-spacing:-.5px}
+.metric-edit svg{width:12px;height:12px}
+.metric:nth-child(2) .metric-edit{color:var(--ink)}
+.metric-edit:hover{text-decoration:underline}
+@container(max-width:320px){.metric-edit svg{display:none}}
+@media(max-width:610px){
+ .mini .phase{font-size:0;gap:0}
+ .mini header>svg,.mini .dock-name small,.mini .edit-time svg{display:none}
+ .mini .dock-actions{gap:0}
+ .mini header .icon{width:25px}
+ .mini header{gap:4px;padding:0}
+ .mini .edit-time{font-size:16px;padding:2px}
+ .mini header strong{font-size:12px}
+ .mini .phase:before{width:5px;height:5px}
+ .hero .actions>*{padding:6px 8px;font-size:12px}
+}
+@media(max-width:400px){
+ .companion.overlay.mini{padding:8px}
+ .mini header{flex-wrap:wrap}
+ .mini .dock-actions{margin-left:auto}
+ .mini .dock-name{min-width:49px}
+ .companion header{flex-wrap:wrap}
+ .companion:not(.mini) header small.actual-job{display:none}
+ .timer-editor{padding:0}
+ .edit-modes button,.adjust button,.edit-actions button{font-size:12px;padding-inline:4px}
+ .edit-head{gap:5px}
+ .edit-head b{font-size:14px}
 }
